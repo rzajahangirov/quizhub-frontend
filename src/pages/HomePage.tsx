@@ -18,7 +18,7 @@ export function HomePage() {
 
   return <main className="content hero">
     <section className="hero-copy">
-      <p className="eyebrow"><span className="status-dot" /> Canlı viktorina platforması</p>
+      <p className="eyebrow"><span className="status-dot" /> Onlayn viktorina platforması</p>
       <h1>Biliklərini<br />sınağa çək.</h1>
       <p className="hero-text">Müəllimin paylaşdığı kodla viktorinaya qoşul. Bunun üçün hesab açmağa ehtiyac yoxdur.</p>
       <Link to="/teacher" className="link-arrow">Müəllim panelinə keç <span aria-hidden="true">↗</span></Link>

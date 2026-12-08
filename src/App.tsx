@@ -6,6 +6,9 @@ import { Feedback, Loading } from './components/Feedback';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
 import { PlayPreview } from './pages/PlayPreview';
+import { TeacherDashboard } from './pages/TeacherDashboard';
+import { TeacherEditor } from './pages/TeacherEditor';
+import { TeacherResults } from './pages/TeacherResults';
 
 function Shell() {
   const { teacher, logout } = useAuth();
@@ -45,7 +48,7 @@ function Shell() {
         </nav>
       </div>
     </header>
-    <div id="main-content">
+    <div id="main-content" tabIndex={-1}>
       {error && <div className="content"><Feedback>{error}</Feedback></div>}
       <Outlet />
     </div>
@@ -56,15 +59,6 @@ function TeacherGuard() {
   const auth = useAuth();
   if (!auth.ready) return <main className="content"><Loading /></main>;
   return auth.teacher ? <Outlet /> : <Navigate to="/login" replace />;
-}
-
-function TeacherWelcome() {
-  const { teacher } = useAuth();
-  return <main className="content"><section className="panel">
-    <p className="eyebrow">Müəllim paneli</p>
-    <h1>Salam, {teacher?.name}.</h1>
-    <p className="muted">{teacher?.email}</p>
-  </section></main>;
 }
 
 function MissingPage() {
@@ -81,7 +75,9 @@ export function App() {
       <Route path="register" element={<AuthPage key="register" register />} />
       <Route path="play/:code" element={<PlayPreview />} />
       <Route element={<TeacherGuard />}>
-        <Route path="teacher" element={<TeacherWelcome />} />
+        <Route path="teacher" element={<TeacherDashboard />} />
+        <Route path="teacher/quizzes/:id/edit" element={<TeacherEditor />} />
+        <Route path="teacher/quizzes/:id/results" element={<TeacherResults />} />
       </Route>
       <Route path="*" element={<MissingPage />} />
     </Route>

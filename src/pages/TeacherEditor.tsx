@@ -1,0 +1,158 @@
+import { useCallback, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DraftSettings } from '../components/DraftSettings';
+import { Feedback, Loading } from '../components/Feedback';
+import { QuestionForm } from '../components/QuestionForm';
+import { ShareQuiz } from '../components/ShareQuiz';
+import { describeError, jsonRequest } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { displayDate, quizPath, reposition, statusLabel } from '../lib/teacher';
+import type { Quiz, QuestionInput, VersionSummary } from '../lib/teacher';
+import { useQuery } from '../lib/useQuery';
+
+type EditState = { id?: string };
+
+export function TeacherEditor() {
+  const id = useParams().id ?? '';
+  return <Editor key={id} id={id} />;
+}
+
+function Editor({ id }: { id: string }) {
+  const path = quizPath(id);
+  const { call } = useAuth();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState<EditState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const loadQuiz = useCallback((signal: AbortSignal) => call<Quiz>(path, { signal }), [call, path]);
+  const loadVersions = useCallback((signal: AbortSignal) => call<VersionSummary[]>(path + '/versions', { signal }), [call, path]);
+  const quizQuery = useQuery(loadQuiz);
+  const versionQuery = useQuery(loadVersions);
+  const quiz = quizQuery.data;
+  const draft = quiz?.draft;
+  const editable = Boolean(draft && quiz?.status !== 'ARCHIVED');
+
+  async function perform(action: () => Promise<void>, message: string, refresh = true) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await action();
+      setNotice(message);
+      if (refresh) {
+        quizQuery.reload();
+        versionQuery.reload();
+      }
+    } catch (failure) {
+      setError(describeError(failure, { 422: 'Viktorinanın və sualların qaydalara uyğunluğunu yoxlayın.' }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveQuestion(input: QuestionInput) {
+    const questionId = editing?.id;
+    await perform(async () => {
+      await call(path + '/draft/questions' + (questionId ? '/' + questionId : ''),
+        jsonRequest(questionId ? 'PUT' : 'POST', input));
+      setEditing(null);
+    }, 'Sual saxlanıldı.');
+  }
+
+  function reorder(index: number, direction: -1 | 1) {
+    if (!draft) return;
+    return perform(async () => {
+      await call(path + '/draft/question-order', jsonRequest('PUT', {
+        revision: draft.revision, questionIds: reposition(draft.questions.map(q => q.id), index, direction),
+      }));
+    }, 'Sıra yeniləndi.');
+  }
+
+  function copy(versionId?: string) {
+    return perform(async () => {
+      const copied = await call<Quiz>(path + '/copy', jsonRequest('POST', versionId ? { versionId } : {}));
+      navigate('/teacher/quizzes/' + copied.id + '/edit');
+    }, '', false);
+  }
+
+  if (quizQuery.loading && !quiz) return <main className="content"><Loading /></main>;
+  if (!quiz) return <main className="content form-stack">
+    <Link to="/teacher" className="back-link">← Viktorinalar</Link>
+    <Feedback>{describeError(quizQuery.error)}</Feedback><button className="button align-start" onClick={quizQuery.reload}>Yeniləyin</button>
+  </main>;
+
+  return <main className="content form-stack">
+    <Link to="/teacher" className="back-link">← Viktorinalar</Link>
+    <header className="section-heading">
+      <div><p className="eyebrow">Viktorina redaktoru</p>
+        <h1>{draft?.title ?? quiz.published?.title ?? 'Viktorina'}</h1>
+        <span className={'badge ' + quiz.status.toLowerCase()}>{statusLabel[quiz.status]}</span>
+        {draft && <span className="muted small"> · v{draft.versionNumber} · revision {draft.revision}</span>}
+      </div>
+      <div className="actions">
+        {quiz.published && <Link className="button" to={'/teacher/quizzes/' + id + '/results'}>Nəticələr</Link>}
+        <button className="button" disabled={busy} onClick={() => void copy()}>Kopyala</button>
+        {quiz.status === 'PUBLISHED' && <button className="button danger" disabled={busy} onClick={() => {
+          if (window.confirm('Viktorina arxivlənsin? Yeni iştirakçılar qoşula bilməyəcək.'))
+            void perform(async () => { await call(path + '/archive', { method: 'POST' }); }, 'Viktorina arxivləndi.');
+        }}>Arxivlə</button>}
+        {quiz.status === 'DRAFT' && <button className="button danger" disabled={busy} onClick={() => {
+          if (window.confirm('Dərc edilməmiş viktorina silinsin?'))
+            void perform(async () => { await call(path, { method: 'DELETE' }); navigate('/teacher'); }, '', false);
+        }}>Sil</button>}
+        {quiz.status === 'PUBLISHED' && !draft && <button className="button primary" disabled={busy}
+          onClick={() => void perform(async () => { await call(path + '/draft', { method: 'POST' }); }, 'Yeni qaralama açıldı.')}>Yeni qaralama aç</button>}
+        {editable && draft && <button className="button primary" disabled={busy || draft.questions.length === 0}
+          onClick={() => void perform(async () => { await call(path + '/publish', jsonRequest('POST', { revision: draft.revision })); }, 'Viktorina dərc olundu.')}>Dərc et</button>}
+      </div>
+    </header>
+    {error && <div className="actions"><Feedback>{error}</Feedback><button className="button" onClick={quizQuery.reload}>Məlumatı yenilə</button></div>}
+    {notice && <Feedback variant="success">{notice}</Feedback>}
+    {quiz.code && quiz.status === 'PUBLISHED' && <ShareQuiz code={quiz.code} />}
+    {editable && draft && <>
+      <DraftSettings key={draft.revision} draft={draft} busy={busy} onSave={input => perform(async () => {
+        await call(path + '/draft', jsonRequest('PATCH', input));
+      }, 'Parametrlər saxlanıldı.')} />
+      <section className="panel form-stack">
+        <div className="section-heading"><h2>Suallar ({draft.questions.length})</h2>
+          <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({})}>+ Sual əlavə et</button></div>
+        {draft.questions.length === 0 && <p className="muted">Dərc etmək üçün ən azı bir sual əlavə edin.</p>}
+        {editing && !editing.id && <QuestionForm key="new" revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />}
+        <ol className="questions-list">
+          {draft.questions.map((question, index) => <li key={question.id} className="question-row">
+            <div className="section-heading">
+              <h3>{question.position}. {question.text}</h3>
+              <div className="actions">
+                <button className="button" aria-label={'Sual ' + (index + 1) + ' yuxarı'} disabled={busy || index === 0} onClick={() => void reorder(index, -1)}>↑</button>
+                <button className="button" aria-label={'Sual ' + (index + 1) + ' aşağı'} disabled={busy || index === draft.questions.length - 1} onClick={() => void reorder(index, 1)}>↓</button>
+                <button className="button" disabled={busy} onClick={() => setEditing({ id: question.id })}>Redaktə et</button>
+                <button className="button danger" disabled={busy} onClick={() => {
+                  if (window.confirm('Bu sual silinsin?')) void perform(async () => {
+                    await call(path + '/draft/questions/' + question.id, { method: 'DELETE', headers: { 'If-Match': String(draft.revision) } });
+                    setEditing(null);
+                  }, 'Sual silindi.');
+                }}>Sil</button>
+              </div>
+            </div>
+            {editing?.id === question.id
+              ? <QuestionForm key={question.id} question={question} revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />
+              : <ul className="draft-choices">{question.options.map(option => <li key={option.id}>
+                  {option.text}{option.correct && <span className="badge published">Düzgün</span>}
+                </li>)}</ul>}
+          </li>)}
+        </ol>
+      </section>
+    </>}
+    <section className="panel form-stack">
+      <h2>Versiyalar</h2>
+      {versionQuery.loading && <Loading />}
+      {Boolean(versionQuery.error) && <Feedback>{describeError(versionQuery.error)}</Feedback>}
+      {versionQuery.data?.map(version => <div className="version-row" key={version.id}>
+        <div><strong>v{version.versionNumber} · {version.title}</strong>
+          <p className="small muted">{statusLabel[version.status]} · {displayDate(version.publishedAt)}</p></div>
+        <button className="button" disabled={busy} onClick={() => void copy(version.id)}>Bu versiyanı kopyala</button>
+      </div>)}
+    </section>
+  </main>;
+}
