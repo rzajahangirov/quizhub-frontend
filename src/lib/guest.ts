@@ -83,6 +83,11 @@ export function forgetGuest(id: string) {
   }
 }
 
+export function parsePlayerName(input: string): string | null {
+  const name = input.trim();
+  return name.length >= 2 && name.length <= 100 ? name : null;
+}
+
 export function firstUnanswered(questions: { selectedOptionId: string | null }[]) {
   const index = questions.findIndex(question => question.selectedOptionId === null);
   return index < 0 ? Math.max(0, questions.length - 1) : index;

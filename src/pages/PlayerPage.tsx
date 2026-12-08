@@ -4,6 +4,7 @@ import { ApiError, describeError, jsonRequest, request } from '../lib/api';
 import { firstUnanswered, forgetGuest, formatClock, readGuest, secondsRemaining } from '../lib/guest';
 import type { GuestSession, Progress, Saved } from '../lib/guest';
 import { useQuery } from '../lib/useQuery';
+import { AnswerChoices } from '../components/AnswerChoices';
 import { Feedback, Loading } from '../components/Feedback';
 
 const attemptErrors = { 401: 'Cəhd sessiyasının vaxtı bitib.', 404: 'Bu cəhd tapılmadı.' };
@@ -150,15 +151,8 @@ function Player({ id, token, progress, sampledAt, reload }: {
     <progress aria-label="Saxlanılmış cavablar" value={answered} max={progress.totalQuestions} />
     <p className="eyebrow">Sual {index + 1} / {questions.length}</p>
     <h2 id="player-question" ref={heading} tabIndex={-1}>{question.text}</h2>
-    <fieldset className="choice-list" aria-labelledby="player-question" disabled={pending !== null || confirmAbandon || remaining === 0}>
-      {question.options.map((option, position) =>
-        <label className="answer-choice" key={option.id}>
-          <input type="radio" name={question.id} checked={(pendingOption ?? question.selectedOptionId) === option.id} onChange={() => void save(option.id)} />
-          <span className="choice-letter" aria-hidden="true">{String.fromCharCode(65 + position)}</span>
-          <span>{option.text}</span>
-        </label>
-      )}
-    </fieldset>
+    <AnswerChoices questionId={question.id} options={question.options} selected={pendingOption ?? question.selectedOptionId}
+      disabled={pending !== null || confirmAbandon || remaining === 0} onSelect={optionId => void save(optionId)} />
     <div className="save-state" aria-live="polite">
       {pending === 'save' ? 'Cavab saxlanılır…' : saved && 'Cavab saxlanıldı.'}
     </div>

@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { describeError, jsonRequest, parseQuizCode, request } from '../lib/api';
-import { writeGuest } from '../lib/guest';
+import { parsePlayerName, writeGuest } from '../lib/guest';
 import type { Preview, Started } from '../lib/guest';
 import { useQuery } from '../lib/useQuery';
 import { Feedback, Loading } from '../components/Feedback';
@@ -19,7 +19,9 @@ export function PlayPreview() {
 
 function JoinQuiz({ code }: { code: string }) {
   const navigate = useNavigate();
-  const [name, setName] = useState('');
+  const location = useLocation();
+  const initialName = location.state?.playerName;
+  const [name, setName] = useState(typeof initialName === 'string' ? initialName : '');
   const [error, setError] = useState('');
   const [joining, setJoining] = useState(false);
   const load = useCallback((signal: AbortSignal) => request<Preview>('/play/' + code, { signal }), [code]);
@@ -27,8 +29,8 @@ function JoinQuiz({ code }: { code: string }) {
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const playerName = name.trim();
-    if (playerName.length < 2 || playerName.length > 100) {
+    const playerName = parsePlayerName(name);
+    if (!playerName) {
       setError('Ad 2–100 simvol olmalıdır.');
       return;
     }

@@ -44,6 +44,13 @@ async function publishQuiz(page: Page, timed = false) {
     await page.getByLabel('Variant ' + letter).fill(text);
   }
   await page.getByRole('button', { name: 'Sualı saxla' }).click();
+  if (!timed) {
+    await page.getByRole('link', { name: 'Qaralamaya önbaxış' }).click();
+    await expect(page.getByRole('heading', { name: 'Azərbaycanın paytaxtı haradır?' })).toBeVisible();
+    await page.getByRole('radio', { name: 'Bakı' }).check();
+    await expect(page.getByText('Bakı Azərbaycanın paytaxtıdır.')).toHaveCount(0);
+    await page.getByRole('link', { name: '← Redaktor' }).click();
+  }
   await page.getByRole('button', { name: 'Dərc et' }).click();
   await expect(page.getByRole('img', { name: 'Viktorinaya qoşulma QR kodu' })).toBeVisible();
   return page.getByLabel('Qoşulma linki').inputValue();
@@ -59,11 +66,22 @@ async function startPlaying(page: Page, link: string) {
 test('teacher publishes a quiz and exports the resumed mobile guest attempt', async ({ page, browser, baseURL }, testInfo) => {
   await signInTeacher(page);
   const link = await publishQuiz(page);
+  const previewUrl = page.url().replace(/\/edit$/, '/preview');
 
   const guestContext = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
   try {
     const guest = await guestContext.newPage();
-    await startPlaying(guest, link);
+    await guest.goto(previewUrl);
+    await expect(guest).toHaveURL(/\/login$/);
+    await guest.goto('/');
+    const quizCode = new URL(link).pathname.split('/').at(-1) ?? '';
+    await guest.getByLabel('Viktorina kodu').fill(quizCode);
+    await guest.getByLabel('İştirakçı adı').fill('Browser Guest');
+    await guest.getByRole('button', { name: 'Davam et' }).click();
+    await expect(guest.getByLabel('İştirakçı adı')).toHaveValue('Browser Guest');
+    await expect(guest.getByText('Adınız və xalınız açıq lider cədvəlində görünə bilər.')).toBeVisible();
+    await guest.getByRole('button', { name: 'Viktorinaya başla' }).click();
+    await expect(guest.getByRole('heading', { name: 'Azərbaycanın paytaxtı haradır?' })).toBeVisible();
     const privateUrl = guest.url();
     await expect(guest.getByText('Bakı Azərbaycanın paytaxtıdır.')).toHaveCount(0);
     const submit = guest.getByRole('button', { name: 'Nəticəni göstər' });

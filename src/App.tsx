@@ -10,6 +10,7 @@ import { PlayerPage } from './pages/PlayerPage';
 import { GuestResult } from './pages/GuestResult';
 import { TeacherDashboard } from './pages/TeacherDashboard';
 import { TeacherEditor } from './pages/TeacherEditor';
+import { TeacherPreview } from './pages/TeacherPreview';
 import { TeacherResults } from './pages/TeacherResults';
 
 function Shell() {
@@ -81,6 +82,7 @@ export function App() {
       <Route element={<TeacherGuard />}>
         <Route path="teacher" element={<TeacherDashboard />} />
         <Route path="teacher/quizzes/:id/edit" element={<TeacherEditor />} />
+        <Route path="teacher/quizzes/:id/preview" element={<TeacherPreview />} />
         <Route path="teacher/quizzes/:id/results" element={<TeacherResults />} />
       </Route>
       <Route path="*" element={<MissingPage />} />

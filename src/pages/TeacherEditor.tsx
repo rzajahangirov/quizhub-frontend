@@ -91,6 +91,7 @@ function Editor({ id }: { id: string }) {
         {draft && <span className="muted small"> · v{draft.versionNumber} · revision {draft.revision}</span>}
       </div>
       <div className="actions">
+        {draft && draft.questions.length > 0 && <Link className="button" to={'/teacher/quizzes/' + id + '/preview'}>Qaralamaya önbaxış</Link>}
         {quiz.published && <Link className="button" to={'/teacher/quizzes/' + id + '/results'}>Nəticələr</Link>}
         <button className="button" disabled={busy} onClick={() => void copy()}>Kopyala</button>
         {quiz.status === 'PUBLISHED' && <button className="button danger" disabled={busy} onClick={() => {

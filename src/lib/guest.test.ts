@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { firstUnanswered, formatClock, secondsRemaining } from './guest';
+import { firstUnanswered, formatClock, parsePlayerName, secondsRemaining } from './guest';
 
 describe('guest attempt progress', () => {
+  it('trims and validates the guest display name before starting', () => {
+    expect(parsePlayerName('  Leyla  ')).toBe('Leyla');
+    expect(parsePlayerName(' a ')).toBeNull();
+    expect(parsePlayerName('a'.repeat(101))).toBeNull();
+  });
+
   it('keeps untimed quizzes untimed and calculates remaining time using the server clock', () => {
     const now = '2026-01-01T09:00:00Z';
     const deadline = '2026-01-01T09:01:13Z';
