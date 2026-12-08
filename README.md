@@ -13,6 +13,12 @@ Open `http://localhost:5173`. Vite proxies requests under `/api/v1` to `http://1
 
 For production, serve `dist` through HTTPS with a same-site backend proxy at `/api/v1`. Configure an SPA fallback to `index.html` for frontend routes.
 
+## Local Compose stack
+
+With this project beside `quiz-app-backend`, follow its README to start the three-service Compose stack. The frontend container serves the production build and proxies `/api/v1` to the backend.
+
 ## Browser verification
 
 With a local backend running and Google Chrome installed, run `npm run test:e2e`. The suite starts Vite and creates synthetic teachers, quizzes, and guest attempts. Use a disposable local database. To select a different backend or web port, set `QUIZHUB_PROXY_TARGET` or `QUIZHUB_WEB_PORT` and include the corresponding browser origin in `APP_ALLOWED_ORIGINS`.
+
+For an already running local stack, set `QUIZHUB_E2E_BASE_URL` to its browser origin before running the suite.
