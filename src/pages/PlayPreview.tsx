@@ -1,38 +1,65 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { describeError, parseQuizCode, request } from '../lib/api';
+import { useCallback, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { describeError, jsonRequest, parseQuizCode, request } from '../lib/api';
+import { writeGuest } from '../lib/guest';
+import type { Preview, Started } from '../lib/guest';
+import { useQuery } from '../lib/useQuery';
 import { Feedback, Loading } from '../components/Feedback';
-
-type Preview = { title: string; description: string | null; category: string; questionCount: number; timeLimitSec: number | null; showLeaderboard: boolean };
 
 export function PlayPreview() {
   const code = parseQuizCode(useParams().code ?? '');
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!code) return;
-    const controller = new AbortController();
-    setPreview(null);
-    setError('');
-    void request<Preview>('/play/' + code, { signal: controller.signal })
-      .then(setPreview).catch(failure => {
-        if (!controller.signal.aborted) setError(describeError(failure, { 404: 'Bu kodla açıq viktorina tapılmadı.' }));
-      });
-    return () => controller.abort();
-  }, [code]);
-
   return <main className="content narrow">
     <Link to="/" className="back-link">← Ana səhifə</Link>
     <section className="panel form-stack">
-      {!code && <Feedback>Viktorina kodu etibarsızdır.</Feedback>}
-      {error && <Feedback>{error}</Feedback>}
-      {code && !error && !preview && <Loading />}
-      {preview && <>
-        <p className="eyebrow">{preview.category}</p>
-        <h1>{preview.title}</h1>
-        {preview.description && <p className="muted">{preview.description}</p>}
-        <p>{preview.questionCount} sual · {preview.timeLimitSec === null ? 'Vaxt limiti yoxdur' : preview.timeLimitSec + ' saniyə'}</p>
-      </>}
+      {code ? <JoinQuiz key={code} code={code} /> : <Feedback>Viktorina kodu etibarsızdır.</Feedback>}
     </section>
   </main>;
+}
+
+function JoinQuiz({ code }: { code: string }) {
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [joining, setJoining] = useState(false);
+  const load = useCallback((signal: AbortSignal) => request<Preview>('/play/' + code, { signal }), [code]);
+  const preview = useQuery(load);
+
+  async function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const playerName = name.trim();
+    if (playerName.length < 2 || playerName.length > 100) {
+      setError('Ad 2–100 simvol olmalıdır.');
+      return;
+    }
+    setError('');
+    setJoining(true);
+    try {
+      const attempt = await request<Started>('/play/' + code + '/start', jsonRequest('POST', { playerName }));
+      writeGuest(attempt.attemptId, { token: attempt.attemptToken, code, leaderboardEnabled: attempt.quiz.showLeaderboard });
+      navigate('/attempt/' + attempt.attemptId);
+    } catch (failure) {
+      setError(describeError(failure, { 404: 'Bu viktorina artıq qoşulmaq üçün açıq deyil.' }));
+      setJoining(false);
+    }
+  }
+
+  if (preview.loading) return <Loading />;
+  if (!preview.data) return <>
+    <Feedback>{describeError(preview.error, { 404: 'Bu kodla açıq viktorina tapılmadı.' })}</Feedback>
+    <button className="button" onClick={preview.reload}>Yenidən yoxla</button>
+  </>;
+  const quiz = preview.data;
+  return <>
+    <p className="eyebrow">{quiz.category}</p>
+    <h1>{quiz.title}</h1>
+    {quiz.description && <p className="muted">{quiz.description}</p>}
+    <p>{quiz.questionCount} sual · {quiz.timeLimitSec === null ? 'Vaxt limiti yoxdur' : quiz.timeLimitSec + ' saniyə'}</p>
+    <form className="form-stack" onSubmit={event => void start(event)}>
+      <label>İştirakçı adı<input value={name} onChange={event => setName(event.target.value)} maxLength={100} required autoComplete="nickname" /></label>
+      {quiz.showLeaderboard && <p className="muted">Adınız və xalınız açıq lider cədvəlində görünə bilər.</p>}
+      {error && <Feedback>{error}</Feedback>}
+      <button className="button primary" disabled={joining}>{joining ? 'Başlayır…' : 'Viktorinaya başla'}</button>
+    </form>
+  </>;
 }

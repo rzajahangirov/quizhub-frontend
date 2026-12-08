@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [react()],
-    server: { host: 'localhost', port: 5173, strictPort: true, proxy },
+    server: { host: 'localhost', port: Number(env.QUIZHUB_WEB_PORT || '5173'), strictPort: true, proxy },
     preview: { host: 'localhost', port: 4173, strictPort: true, proxy },
   };
 });

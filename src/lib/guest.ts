@@ -1,0 +1,99 @@
+import { parseQuizCode } from './api';
+
+export type Preview = {
+  title: string;
+  description: string | null;
+  category: string;
+  questionCount: number;
+  timeLimitSec: number | null;
+  showLeaderboard: boolean;
+};
+
+export type Choice = { id: string; text: string };
+export type PlayerQuestion = { id: string; text: string; position: number; options: Choice[]; selectedOptionId: string | null };
+export type QuizSnapshot = { title: string; category: string; totalQuestions: number; showLeaderboard: boolean };
+export type Started = { attemptId: string; attemptToken: string; quiz: QuizSnapshot };
+export type Progress = {
+  status: 'IN_PROGRESS' | 'SUBMITTED' | 'TIMED_OUT' | 'ABANDONED';
+  serverTime: string;
+  expiresAt: string | null;
+  quiz: QuizSnapshot;
+  answeredCount: number;
+  totalQuestions: number;
+  questions: PlayerQuestion[];
+};
+export type Saved = { saved: boolean; answeredCount: number };
+export type Review = {
+  questionId: string;
+  text: string;
+  options: Choice[];
+  selectedOptionId: string | null;
+  correctOptionId: string;
+  explanation: string | null;
+  correct: boolean;
+};
+export type Result = {
+  status: 'SUBMITTED' | 'TIMED_OUT';
+  score: number;
+  totalQuestions: number;
+  percent: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  durationSec: number | null;
+  review: Review[] | null;
+};
+export type LeaderboardEntry = { rank: number; playerName: string; score: number; totalQuestions: number };
+export type GuestSession = { token: string; code: string; leaderboardEnabled: boolean };
+
+const prefix = 'quizhub.attempt.';
+const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const sessions = new Map<string, GuestSession>();
+
+export function readGuest(id: string): GuestSession | null {
+  if (!uuid.test(id)) return null;
+  const active = sessions.get(id);
+  if (active) return active;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(prefix + id) ?? 'null') as Partial<GuestSession> | null;
+    if (!value || typeof value.token !== 'string' || !/^[\w-]{43}$/.test(value.token)) return null;
+    if (typeof value.code !== 'string' || typeof value.leaderboardEnabled !== 'boolean') return null;
+    const code = parseQuizCode(value.code);
+    return code ? { token: value.token, code, leaderboardEnabled: value.leaderboardEnabled } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeGuest(id: string, session: GuestSession) {
+  sessions.set(id, session);
+  try {
+    sessionStorage.setItem(prefix + id, JSON.stringify(session));
+  } catch {
+    // The current SPA session still works if the browser blocks session storage.
+  }
+}
+
+export function forgetGuest(id: string) {
+  sessions.delete(id);
+  try {
+    sessionStorage.removeItem(prefix + id);
+  } catch {
+    // Storage access can be blocked by the browser.
+  }
+}
+
+export function firstUnanswered(questions: { selectedOptionId: string | null }[]) {
+  const index = questions.findIndex(question => question.selectedOptionId === null);
+  return index < 0 ? Math.max(0, questions.length - 1) : index;
+}
+
+export function secondsRemaining(deadline: string | null, serverTime: string, elapsedMs: number) {
+  if (deadline === null) return null;
+  return Math.max(0, Math.ceil((Date.parse(deadline) - Date.parse(serverTime) - elapsedMs) / 1000));
+}
+
+export function formatClock(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  return String(minutes).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+}

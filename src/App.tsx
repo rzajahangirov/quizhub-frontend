@@ -6,6 +6,8 @@ import { Feedback, Loading } from './components/Feedback';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
 import { PlayPreview } from './pages/PlayPreview';
+import { PlayerPage } from './pages/PlayerPage';
+import { GuestResult } from './pages/GuestResult';
 import { TeacherDashboard } from './pages/TeacherDashboard';
 import { TeacherEditor } from './pages/TeacherEditor';
 import { TeacherResults } from './pages/TeacherResults';
@@ -74,6 +76,8 @@ export function App() {
       <Route path="login" element={<AuthPage key="login" />} />
       <Route path="register" element={<AuthPage key="register" register />} />
       <Route path="play/:code" element={<PlayPreview />} />
+      <Route path="attempt/:id" element={<PlayerPage />} />
+      <Route path="result/:id" element={<GuestResult />} />
       <Route element={<TeacherGuard />}>
         <Route path="teacher" element={<TeacherDashboard />} />
         <Route path="teacher/quizzes/:id/edit" element={<TeacherEditor />} />
