@@ -465,3 +465,6 @@ progress::-moz-progress-bar { background: var(--tile-d); border-radius: var(--r-
 .question-card h2:focus { outline: none; }
 
 [id^="step-"] { scroll-margin-top: 88px; }
+
+/* AI advice keeps the model's paragraphs and numbered steps. */
+.ai-advice { white-space: pre-line; }

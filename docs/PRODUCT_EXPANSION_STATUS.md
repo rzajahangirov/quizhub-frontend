@@ -48,12 +48,12 @@ Bu sessiyada əvvəlki agentin heç vaxt icra edilməmiş üç E2E iddiası düz
 | V2-023 | DONE | UI PNG/JPEG/WebP qəbul edir; backend WebP və canlı media testləri. |
 | V2-024 | DONE | Player 20 saniyədən bir heartbeat və opt-in hadisələr göndərir; backend siqnal testləri. |
 | V2-025 | DONE | Real Chrome dəvət, dedupe və inbox → `/live/{pin}`. |
-| V2-026 | PARTIAL | UI 503 vəziyyəti və tövsiyə formaları; **real provayder BLOCKED** (açar yoxdur). |
+| V2-026 | DONE | UI 503 vəziyyəti və tövsiyə formaları; 14 dekabrda real Gemini ilə brauzerdə yoxlandı: sual təklifi, qaralamaya əlavə, esse tövsiyəsi. Gözləmə zamanı düymə "Hazırlanır…" yazır, tövsiyə abzaslarını saxlayır. Real-backend E2E (`product-expansion.spec.ts`) AI ayarları olmayan backend gözləyir. |
 | V2-027 | DONE | Real Chrome dayandırma/bərpa və şikayət → moderasiya → bərpa. |
 | V2-028 | DONE | V13 → V16 yüksəldilmiş backend üzərində real ssenarilər. |
 | V2-029 | DONE | Hər iki budaq GitHub-da. |
 
-**Yekun: 28 DONE, 1 PARTIAL (V2-026 — xarici provayder açarı).**
+**Yekun: 29 DONE.**
 
 ## Lokal rejim
 
