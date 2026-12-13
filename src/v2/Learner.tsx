@@ -18,7 +18,7 @@ import { studentPath, v2 } from './service';
 import { Pages, QueryPanel } from './ui';
 
 const decimal = new Intl.NumberFormat('az', { maximumFractionDigits: 2 });
-const shortDate = new Intl.DateTimeFormat('az', { day: 'numeric', month: 'short' });
+const shortDate = new Intl.DateTimeFormat('az-AZ', { day: '2-digit', month: '2-digit' });
 
 function percent(value: number | null) {
   return value === null ? '—' : decimal.format(value) + '%';

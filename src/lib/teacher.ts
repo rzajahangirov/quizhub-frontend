@@ -26,7 +26,8 @@ export function quizPath(id: string): string {
   return '/quizzes/' + encodeURIComponent(id);
 }
 
-const dateFormat = new Intl.DateTimeFormat('az-AZ', { dateStyle: 'medium', timeStyle: 'short' });
+// Numeric parts: browsers lack Azerbaijani month abbreviations and would print placeholders such as "M12".
+const dateFormat = new Intl.DateTimeFormat('az-AZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function displayDate(value: string | null | undefined): string {
   return value ? dateFormat.format(new Date(value)) : '—';
 }

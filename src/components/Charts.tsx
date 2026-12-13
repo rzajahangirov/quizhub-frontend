@@ -70,13 +70,11 @@ export function ScoreTrend({ points, label }: { points: { label: string; value: 
     ? `${line} L${coords.at(-1)!.x.toFixed(1)} ${height - 14} L${coords[0].x.toFixed(1)} ${height - 14} Z` : '';
   return <figure className="chart-card" style={{ margin: 0 }}>
     <svg className="chart" viewBox={`0 0 ${width} ${height + 22}`} role="img" aria-label={label}>
-      {[0, 50, 100].map(mark => {
-        const y = 14 + (height - 28) * (1 - mark / 100);
-        return <g key={mark}><line className="grid-line" x1="0" x2={width} y1={y} y2={y} /><text className="axis-label" x="2" y={y - 4}>{mark}%</text></g>;
-      })}
+      {[0, 50, 100].map(mark => <line key={mark} className="grid-line" x1="0" x2={width} y1={14 + (height - 28) * (1 - mark / 100)} y2={14 + (height - 28) * (1 - mark / 100)} />)}
       {area && <path className="area" d={area} />}
       {coords.length > 1 && <path className="line" d={line} />}
       {coords.map((point, index) => <circle className="dot" key={index} cx={point.x} cy={point.y} r="5" />)}
+      {[0, 50, 100].map(mark => <text key={mark} className="axis-label" x="2" y={14 + (height - 28) * (1 - mark / 100) - 4}>{mark}%</text>)}
       {points.length > 0 && <>
         <text className="axis-label" x={coords[0].x} y={height + 16} textAnchor={points.length === 1 ? 'middle' : 'start'}>{points[0].label}</text>
         {points.length > 1 && <text className="axis-label" x={coords.at(-1)!.x} y={height + 16} textAnchor="end">{points.at(-1)!.label}</text>}

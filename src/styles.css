@@ -305,7 +305,7 @@ th { white-space: nowrap; }
 .chart-card { display: grid; gap: var(--s-4); }
 .chart { width: 100%; height: auto; display: block; overflow: visible; }
 .chart .grid-line { stroke: var(--line); stroke-width: 1; }
-.chart .axis-label { fill: var(--muted); font-size: 11px; font-family: var(--font-body); }
+.chart .axis-label { fill: var(--muted); font-size: 11px; font-family: var(--font-body); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 .chart .area { fill: var(--tile-b-soft); }
 .chart .line { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .chart .dot { fill: var(--surface); stroke: var(--primary); stroke-width: 3; }
