@@ -9,7 +9,7 @@ on:
       backend_revision:
         description: Exact QuizHub backend SHA for disposable real API tests
         required: true
-        default: '2382393e0c1ca3daf2025a7eb6f5303cf8ab28aa'
+        default: 'dda3a9dcd5dbbd7bdf226caa7984e1392fd6864f'
         type: string
 
 permissions:
@@ -52,6 +52,12 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm test -- --reporter=default --reporter=junit --outputFile.junit=vitest-junit.xml
       - run: npm run build
+      - name: Verify that browser assets contain no relay configuration
+        run: |
+          if grep -Erq 'QUIZHUB_STAGING_GATEWAY|quizhub-api\\.duckdns\\.org' dist; then
+            echo 'Server-only relay configuration leaked into browser assets' >&2
+            exit 1
+          fi
       - run: npx playwright install --with-deps chromium
       - name: Run mock browser tests
         run: npx playwright test --config playwright.mock.config.ts --reporter=line,html
@@ -90,7 +96,7 @@ jobs:
       - name: Validate the peer commit
         id: peer
         env:
-          BACKEND_REVISION: ${{ inputs.backend_revision || '2382393e0c1ca3daf2025a7eb6f5303cf8ab28aa' }}
+          BACKEND_REVISION: ${{ inputs.backend_revision || 'dda3a9dcd5dbbd7bdf226caa7984e1392fd6864f' }}
         run: |
           [[ "$BACKEND_REVISION" =~ ^[0-9a-f]{40}$ ]]
           echo "commit=$BACKEND_REVISION" >> "$GITHUB_OUTPUT"

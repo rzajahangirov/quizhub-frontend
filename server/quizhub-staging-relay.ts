@@ -48,9 +48,15 @@ function refreshCookie(cookieHeader: string | null) {
 }
 
 function secureRefreshCookie(value: string) {
-  const attributes = value.split(';').slice(1).map(attribute => attribute.trim().toLowerCase());
-  return !attributes.some(attribute => attribute.startsWith('domain='))
-    && ['secure', 'httponly', 'samesite=strict', 'path=/api/v1/auth'].every(attribute => attributes.includes(attribute));
+  const attributes = new Map<string, string>();
+  for (const attribute of value.split(';').slice(1)) {
+    const [key, raw = ''] = attribute.split('=', 2);
+    const name = key.trim().toLowerCase();
+    if (attributes.has(name)) return false;
+    attributes.set(name, raw.trim());
+  }
+  return !attributes.has('domain') && attributes.get('secure') === '' && attributes.get('httponly') === ''
+    && attributes.get('samesite')?.toLowerCase() === 'strict' && attributes.get('path') === '/api/v1/auth';
 }
 
 function payloadTooLarge() {

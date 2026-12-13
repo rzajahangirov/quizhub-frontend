@@ -15,15 +15,17 @@ ready() {
 run_group() {
   local name="$1"
   shift
-  docker compose -f .peer-backend/compose.yaml restart backend
-  ready
+  docker compose -f .peer-backend/compose.yaml restart backend || return
+  ready || return
   PLAYWRIGHT_JUNIT_OUTPUT_FILE="$PWD/browser-results/$name.xml" \
     npx playwright test --workers=1 --reporter=line,junit "$@"
 }
 
 ready
-run_group legacy e2e/quizhub.spec.ts
-run_group product e2e/product-expansion.spec.ts
-run_group candidate e2e/finalization.spec.ts --grep 'catalog filters|teacher imports'
-run_group autosave e2e/autosave.spec.ts
-run_group release-auth e2e/release-auth.spec.ts
+failed=0
+run_group legacy e2e/quizhub.spec.ts || failed=1
+run_group product e2e/product-expansion.spec.ts || failed=1
+run_group candidate e2e/finalization.spec.ts --grep 'catalog filters|teacher imports' || failed=1
+run_group autosave e2e/autosave.spec.ts || failed=1
+run_group release-auth e2e/release-auth.spec.ts || failed=1
+exit "$failed"

@@ -76,10 +76,14 @@ describe('protected Preview relay', () => {
     expect(reply.headers.getSetCookie()).toEqual([cookie, cleared]);
   });
 
-  it('rejects an insecure or domain-bound refresh cookie', async () => {
+  it.each([
+    'Domain = duckdns.org',
+    'SameSite=None',
+    'Path=/',
+  ])('rejects refresh cookies with a conflicting %s attribute', async invalid => {
     const response = await relay(request('/api/v1/auth/login', { method: 'POST', headers: { Origin: origin } }),
       settings, async () => new Response('discarded', { headers: {
-        'Set-Cookie': 'quizhub_refresh=fixture; Domain=duckdns.org; SameSite=None',
+        'Set-Cookie': 'quizhub_refresh=fixture; Secure; HttpOnly; SameSite=Strict; Path=/api/v1/auth; ' + invalid,
       }}));
     expect(response.status).toBe(502);
     expect(response.headers.getSetCookie()).toEqual([]);
@@ -109,6 +113,21 @@ describe('protected Preview relay', () => {
     expect((await relay(input, settings, send)).status).toBe(413);
     expect(send).not.toHaveBeenCalled();
     expect((await relay(input, { ...settings, VERCEL_SUPPORT_LARGE_REQUEST_BODY: '1' }, send)).status).toBe(201);
+  });
+
+  it('enforces the upload limit for requests without Content-Length', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(4_600_000));
+        controller.close();
+      },
+    });
+    const init: RequestInit & { duplex: 'half' } = { method: 'POST', headers: { Origin: origin }, body, duplex: 'half' };
+    const reply = await relay(request('/api/v1/media', init), settings, async (_url, options) => {
+      await new Response(options?.body).arrayBuffer();
+      return Response.json({ data: {} }, { status: 201 });
+    });
+    expect(reply.status).toBe(413);
   });
 
   it('streams large exports without buffering a full copy', async () => {
