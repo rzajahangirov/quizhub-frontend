@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Icon } from './components/Icons';
+import type { IconName } from './components/Icons';
 import { describeError } from './lib/api';
 import { accountHome, useAuth } from './lib/auth';
 import type { Role } from './lib/auth';
@@ -22,9 +24,44 @@ import { TeacherEditor } from './pages/TeacherEditor';
 import { TeacherPreview } from './pages/TeacherPreview';
 import { TeacherResults } from './pages/TeacherResults';
 
+type NavItem = { to: string; label: string; short?: string; icon: IconName; end?: boolean };
+
+// One navigation per role: the header shows it on wide screens, a bottom tab bar on phones.
+const navigation: Record<Role | 'GUEST', NavItem[]> = {
+  GUEST: [
+    { to: '/', label: 'Ana səhifə', icon: 'home', end: true },
+    { to: '/discover', label: 'Kəşf et', icon: 'compass' },
+    { to: '/leaderboard', label: 'Sıralama', icon: 'trophy' },
+  ],
+  STUDENT: [
+    { to: '/student', label: 'Panel', icon: 'home', end: true },
+    { to: '/discover', label: 'Kəşf et', icon: 'compass' },
+    { to: '/leaderboard', label: 'Sıralama', icon: 'trophy' },
+    { to: '/student/classrooms', label: 'Siniflər', icon: 'users' },
+    { to: '/student/settings', label: 'Profil', icon: 'user' },
+  ],
+  TEACHER: [
+    { to: '/teacher', label: 'Viktorinalar', icon: 'grid', end: true },
+    { to: '/teacher/question-bank', label: 'Sual bankı', icon: 'layers' },
+    { to: '/teacher/classrooms', label: 'Siniflər', icon: 'users' },
+    { to: '/teacher/live', label: 'Canlı oyun', icon: 'bolt' },
+    { to: '/teacher/grading', label: 'Qiymətləndirmə', short: 'Qiymət', icon: 'check' },
+  ],
+  SUPER_ADMIN: [{ to: '/admin', label: 'İdarəetmə', icon: 'grid' }],
+};
+const roleNames: Record<Role, string> = { STUDENT: 'Tələbə', TEACHER: 'Müəllim', SUPER_ADMIN: 'Admin' };
+
+function BrandMark() {
+  return <span className="brand-mark" aria-hidden="true"><span /><span /><span /><span /></span>;
+}
+
 function Shell() {
   const { account, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const items = navigation[account?.role ?? 'GUEST'];
+  // The player and live screens stay distraction-free on phones.
+  const playing = /^\/(attempt|play|result|live)\//.test(pathname);
   const [dark, setDark] = useState(() => localStorage.getItem('quizhub.theme') === 'dark');
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
@@ -47,20 +84,22 @@ function Shell() {
     }
   }
 
-  return <>
+  return <div className={playing ? 'app' : 'app has-bottom-nav'}>
     <a className="skip-link" href="#main-content">Məzmuna keç</a>
     <header className="site-header">
       <div className="header-inner">
-        <Link to="/" className="wordmark" aria-label="QuizHub ana səhifə"><span className="brand-mark" aria-hidden="true">Q</span>QuizHub</Link>
-        <nav aria-label="Əsas naviqasiya">
-          <Link to="/discover">Kəşf et</Link>
-          <Link to="/leaderboard">Sıralama</Link>
-          <Link to={account ? accountHome(account.role) : '/teacher'}>{account?.role === 'STUDENT' ? 'Tələbə paneli' : account?.role === 'SUPER_ADMIN' ? 'İdarəetmə' : 'Müəllim paneli'}</Link>
-          {account && <Link to="/notifications">Bildirişlər</Link>}
-          {account && <button className="text-button" disabled={leaving} onClick={() => void signOut()}>Çıxış</button>}
+        <Link to={account ? accountHome(account.role) : '/'} className="wordmark" aria-label="QuizHub ana səhifə"><BrandMark />QuizHub</Link>
+        <nav className="app-nav" aria-label="Əsas naviqasiya">
+          {items.map(item => <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">{item.label}</NavLink>)}
+        </nav>
+        <div className="header-tools">
+          {account && <span className="role-chip">{roleNames[account.role]}</span>}
+          {account && <NavLink to="/notifications" className="nav-link" aria-label="Bildirişlər"><Icon name="bell" /></NavLink>}
+          {account ? <button className="text-button" disabled={leaving} onClick={() => void signOut()}>Çıxış</button>
+            : <Link to="/login" className="text-button nav-link">Daxil ol</Link>}
           <button className="theme-toggle" aria-label="Tünd tema" aria-pressed={dark}
             onClick={() => setDark(value => !value)}><span aria-hidden="true">{dark ? '☀' : '☾'}</span></button>
-        </nav>
+        </div>
       </div>
     </header>
     <div id="main-content" tabIndex={-1}>
@@ -68,7 +107,10 @@ function Shell() {
       {import.meta.env.DEV && import.meta.env.VITE_PRODUCT_V2_MOCK === 'true' && <p className="demo-notice">Sınaq rejimi · Nümunə məlumatlar</p>}
       <Outlet />
     </div>
-  </>;
+    {!playing && <nav className="bottom-nav" aria-label="Mobil naviqasiya">
+      {items.map(item => <NavLink key={item.to} to={item.to} end={item.end}><Icon name={item.icon} />{item.short ?? item.label}</NavLink>)}
+    </nav>}
+  </div>;
 }
 
 function RoleGuard({ role }: { role?: Role }) {
