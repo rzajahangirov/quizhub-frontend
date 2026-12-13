@@ -40,7 +40,7 @@ export async function rawRequest(path: string, options: RequestInit = {}, token?
   const headers = new Headers(options.headers);
   if (token) headers.set('Authorization', 'Bearer ' + token);
   const response = import.meta.env.DEV && import.meta.env.VITE_PRODUCT_V2_MOCK === 'true'
-    ? (await import('../v2/mock')).mockRequest(path, { ...options, headers })
+    ? await (await import('../v2/mock')).mockRequest(path, { ...options, headers })
     : await fetch('/api/v1' + path, { ...options, headers, credentials: 'same-origin' });
   if (!response.ok) {
     let details: ApiFailure = {};

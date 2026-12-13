@@ -70,6 +70,8 @@ function Player({ id, token, progress, sampledAt, reload }: {
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [textDirty, setTextDirty] = useState(false);
+  const saving = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const [elapsed, setElapsed] = useState(0);
   const remaining = secondsRemaining(progress.expiresAt, progress.serverTime, elapsed);
@@ -92,7 +94,8 @@ function Player({ id, token, progress, sampledAt, reload }: {
 
   async function save(input: SavedAnswer) {
     const optionId = 'optionId' in input ? input.optionId : null;
-    if (question.feedback || pending || remaining === 0 || (optionId && optionId === question.selectedOptionId)) return;
+    if (question.feedback || saving.current || pending || remaining === 0 || (optionId && optionId === question.selectedOptionId)) return;
+    saving.current = true;
     setPending('save');
     setPendingOption(optionId);
     setError('');
@@ -112,13 +115,14 @@ function Player({ id, token, progress, sampledAt, reload }: {
         setRejectedOption(input);
       }
     } finally {
+      saving.current = false;
       setPendingOption(null);
       setPending(null);
     }
   }
 
   async function finish(action: 'submit' | 'abandon') {
-    if (pending || remaining === 0) return;
+    if (saving.current || pending || remaining === 0 || (action === 'submit' && textDirty)) return;
     setError('');
     setPending(action);
     try {
@@ -141,6 +145,7 @@ function Player({ id, token, progress, sampledAt, reload }: {
   }
 
   function move(next: number) {
+    if (saving.current || textDirty) return;
     setError('');
     setSaved(false);
     setRejectedOption(null);
@@ -152,6 +157,12 @@ function Player({ id, token, progress, sampledAt, reload }: {
     const report = (type: 'VISIBILITY_HIDDEN' | 'FULLSCREEN_EXIT' | 'RECONNECT') => {
       void request(path + '/events', jsonRequest('POST', { type }), token).catch(() => undefined);
     };
+    const connectionId = crypto.randomUUID();
+    const heartbeat = () => {
+      void request(path + '/presence', jsonRequest('POST', { connectionId }), token).catch(() => undefined);
+    };
+    heartbeat();
+    const interval = window.setInterval(heartbeat, 20_000);
     let fullscreen = Boolean(document.fullscreenElement);
     const observe = () => { if (document.visibilityState === 'hidden') report('VISIBILITY_HIDDEN'); };
     const changedFullscreen = () => {
@@ -164,6 +175,7 @@ function Player({ id, token, progress, sampledAt, reload }: {
     document.addEventListener('fullscreenchange', changedFullscreen);
     window.addEventListener('online', reconnect);
     return () => {
+      window.clearInterval(interval);
       document.removeEventListener('visibilitychange', observe);
       document.removeEventListener('fullscreenchange', changedFullscreen);
       window.removeEventListener('online', reconnect);
@@ -194,7 +206,7 @@ function Player({ id, token, progress, sampledAt, reload }: {
     <p className="eyebrow">Sual {index + 1} / {questions.length}</p>
     <h2 id="player-question" ref={heading} tabIndex={-1}>{question.text}</h2>
     {question.mediaId && <QuestionImage id={question.mediaId} token={token} />}
-    {typed ? <TypedAnswerInput key={question.id} question={question} disabled={disabled || Boolean(question.feedback)} onSave={value => void save(value)} />
+    {typed ? <TypedAnswerInput key={question.id} question={question} disabled={disabled || Boolean(question.feedback)} onSave={value => void save(value)} onTextDirty={setTextDirty} />
       : <AnswerChoices questionId={question.id} options={question.options} selected={pendingOption ?? (question.answer && 'optionId' in question.answer ? question.answer.optionId : question.selectedOptionId)}
         disabled={disabled || Boolean(question.feedback)} onSelect={optionId => void save(question.type ? { type: question.type as 'SINGLE_CHOICE' | 'TRUE_FALSE', optionId } : { optionId })} />}
     {question.feedback && <Feedback variant={question.feedback.correct ? 'success' : 'info'}>
@@ -203,14 +215,14 @@ function Player({ id, token, progress, sampledAt, reload }: {
     {progress.quiz.flagsEnabled && <div className="actions">
       <button className="button" disabled={disabled} aria-pressed={Boolean(question.flagged)} onClick={() => void toggleFlag()}>Yoxlama üçün işarələ</button>
       <nav className="actions" aria-label="Suallar">
-        {questions.map((item, i) => <button className="button" type="button" key={item.id} disabled={disabled}
+        {questions.map((item, i) => <button className="button" type="button" key={item.id} disabled={disabled || textDirty}
           aria-current={i === index ? 'step' : undefined}
           aria-label={'Sual ' + (i + 1) + (item.flagged ? ', işarələnib' : hasAnswer(item) ? ', cavablanıb' : ', boş')}
           onClick={() => move(i)}>{i + 1}{item.flagged ? ' ⚑' : hasAnswer(item) ? ' ✓' : ''}</button>)}
       </nav>
     </div>}
     <div className="save-state" aria-live="polite">
-      {pending === 'save' ? 'Cavab saxlanılır…' : saved && 'Cavab saxlanıldı.'}
+      {pending === 'save' ? 'Cavab saxlanılır…' : textDirty && !error ? 'Saxlanma gözlənilir…' : saved && 'Cavab saxlanıldı.'}
     </div>
     {error && <Feedback>{error}</Feedback>}
     {rejectedOption && <button className="button" disabled={pending !== null || confirmAbandon} onClick={() => void save(rejectedOption)}>Cavabı yenidən saxla</button>}
@@ -222,10 +234,10 @@ function Player({ id, token, progress, sampledAt, reload }: {
       </div>
     </div> : <>
       <div className="actions player-actions">
-        <button className="button" disabled={index === 0 || pending !== null || remaining === 0} onClick={() => move(index - 1)}>Əvvəlki sual</button>
+        <button className="button" disabled={index === 0 || pending !== null || remaining === 0 || textDirty} onClick={() => move(index - 1)}>Əvvəlki sual</button>
         {index < questions.length - 1
-          ? <button className="button primary" disabled={(!allowsBlank && !hasAnswer(question)) || disabled} onClick={() => move(index + 1)}>Növbəti sual</button>
-          : <button className="button primary" disabled={(!allowsBlank && answered !== progress.totalQuestions) || pending !== null || remaining === 0}
+          ? <button className="button primary" disabled={(!allowsBlank && !hasAnswer(question)) || disabled || textDirty} onClick={() => move(index + 1)}>Növbəti sual</button>
+          : <button className="button primary" disabled={(!allowsBlank && answered !== progress.totalQuestions) || pending !== null || remaining === 0 || textDirty}
               onClick={() => void finish('submit')}>{pending === 'submit' ? 'Göndərilir…' : 'Nəticəni göstər'}</button>}
       </div>
       <button className="text-button quit-attempt" disabled={pending !== null || remaining === 0} onClick={() => setConfirmAbandon(true)}>Cəhddən çıx</button>

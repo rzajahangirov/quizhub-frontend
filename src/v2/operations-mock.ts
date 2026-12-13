@@ -1,4 +1,4 @@
-import type { Assignment, Classroom, ClassroomMember } from './model';
+import type { Assignment, Classroom, ClassroomMember, Notification } from './model';
 
 type MockActor = { id: string; name: string; role: 'TEACHER' | 'STUDENT' | 'SUPER_ADMIN' };
 type Room = Classroom & { owner: string; members: (ClassroomMember & { student: string })[] };
@@ -7,7 +7,7 @@ type Live = {
   id: string; pin: string; host: string; state: string; sequence: number; roundId: string | null;
   time: number; deadline: string | null; participants: { id: string; displayName: string; token: string; optionId?: string }[];
 };
-type Data = { rooms: Room[]; assignments: Assignment[]; live: Live[] };
+type Data = { rooms: Room[]; assignments: Assignment[]; live: Live[]; notifications?: (Notification & { recipient: string })[] };
 
 const question: Round = { id: 'mock-round-question', text: 'Azərbaycanın paytaxtı hansıdır?',
   options: [{ id: 'baku', text: 'Bakı' }, { id: 'ganja', text: 'Gəncə' }] };
@@ -38,8 +38,24 @@ export function operationMock(url: URL, method: string, input: Record<string, un
   });
   if (url.pathname === '/quizzes' && teacher && method === 'GET') return success(page([mockQuiz], url));
   if (url.pathname === '/quizzes/' + mockQuiz.id + '/versions' && teacher) return success([
-    { id: 'mock-version', versionNumber: 1, status: 'PUBLISHED', title: mockQuiz.title, revision: 0, publishedAt: new Date().toISOString() },
+    { id: 'mock-previous', versionNumber: 1, status: 'SUPERSEDED', title: mockQuiz.title, revision: 0, publishedAt: new Date().toISOString() },
+    { id: 'mock-version', versionNumber: 2, status: 'PUBLISHED', title: mockQuiz.title, revision: 0, publishedAt: new Date().toISOString() },
   ]);
+  if (root === 'quizzes' && id === mockQuiz.id && teacher && method === 'GET') {
+    if (group === 'option-distribution') return success([{ questionId: question.id, position: 1, text: question.text,
+      presented: 5, blank: 1, options: question.options.map((option, i) => ({ ...option, selected: i === 0 ? 3 : 1 })) }]);
+    if (group === 'insights') return success({ started: 6, completed: 5, learners: 3, guests: 2, pending: 0,
+      averagePercent: url.searchParams.get('versionId') === 'mock-previous' ? 40 : 60, medianPercent: 60,
+      passes: 3, passEligible: 5, partial: 0, blank: 1 });
+    if (group === 'results') return success({ page: page([], url), summary: { completedAttempts: 5, bestScore: 1, averagePercent: 60 } });
+    if (group === 'stats') return success({ distribution: { below50: 2, from50Below80: 0, atLeast80: 3 }, hardest: [] });
+  }
+  if (url.pathname === '/students/me/history-filters' && student) {
+    const classrooms = store.rooms.filter(room => mine(room)?.status === 'ACTIVE');
+    return success({ classrooms: classrooms.map(room => ({ id: room.id, title: room.name })),
+      assignments: store.assignments.filter(item => item.status !== 'DRAFT' && classrooms.some(room => room.id === item.classroomId))
+        .map(({ id, classroomId, title }) => ({ id, classroomId, title })) });
+  }
   if (root === 'classrooms') {
     if (!teacher && !student) return fail(403, 'ACCESS_DENIED');
     if (!id && method === 'GET') return success(page(store.rooms.filter(room => owns(room) || mine(room)).map(view), url));
@@ -89,7 +105,11 @@ export function operationMock(url: URL, method: string, input: Record<string, un
     const room = store.rooms.find(value => value.id === item?.classroomId);
     if (!item || !room || !(owns(room) || mine(room)?.status === 'ACTIVE' && item.status !== 'DRAFT')) return fail(404, 'NOT_FOUND');
     if (!group) return success(item);
-    if (group === 'my-result' && student) return success({ state: 'MISSING', percent: null, attempts: 0, late: false });
+    const grade = { assignmentId: id, state: 'MISSING', percent: null, attempts: 0, late: false };
+    if (group === 'my-result' && student) return success(leaf === 'details' ? { grade, policy: item.gradePolicy, submissions: [] } : grade);
+    if (group === 'grades' && owns(room) && room.members.some(member => member.id === leaf)) {
+      return success({ grade, policy: item.gradePolicy, submissions: [] });
+    }
     if (group && method === 'POST' && owns(room)) {
       if (group === 'publish' && item.status === 'DRAFT') item.status = 'PUBLISHED';
       else if (group === 'close' && item.status === 'PUBLISHED') item.status = 'CLOSED';
@@ -136,6 +156,20 @@ export function operationMock(url: URL, method: string, input: Record<string, un
     }
     if (!teacher || session.host !== actor.id) return fail(404, 'NOT_FOUND');
     if (leaf === 'host') return success(display(session, true));
+    if (leaf === 'invitations' && method === 'POST' && session.state === 'LOBBY') {
+      const room = store.rooms.find(value => value.id === input.classroomId && owns(value) && value.status === 'ACTIVE');
+      if (!room) return fail(404, 'NOT_FOUND');
+      const notifications = store.notifications ??= [];
+      let invited = 0;
+      for (const member of room.members) {
+        if (member.status !== 'ACTIVE' || notifications.some(value => value.recipient === member.student && value.resourceId === session.id)) continue;
+        notifications.push({ id: crypto.randomUUID(), recipient: member.student, type: 'LIVE_INVITE', resourceId: session.id,
+          joinCode: session.pin, message: 'Canlı viktorinaya dəvət', createdAt: new Date().toISOString(), readAt: null });
+        invited++;
+      }
+      save();
+      return success({ invited });
+    }
     if (method === 'DELETE' && leaf === 'participants' && session.state === 'LOBBY') {
       session.participants = session.participants.filter(item => item.id !== action); session.sequence++; save(); return success(null, 204);
     }
@@ -150,6 +184,14 @@ export function operationMock(url: URL, method: string, input: Record<string, un
     session.sequence++; save(); return success(display(session, true));
   }
   if (url.pathname === '/ai/capabilities' && teacher) return success({ configured: false, purposes: [] });
-  if (root === 'notifications' && actor && method === 'GET') return success({ unread: 0, page: page([], url) });
+  if (root === 'notifications' && actor) {
+    const notifications = (store.notifications ?? []).filter(value => value.recipient === actor.id);
+    if (method === 'GET') return success({ unread: notifications.filter(value => !value.readAt).length, page: page(notifications, url) });
+    if (method === 'PATCH' || method === 'POST') {
+      notifications.filter(value => !id || id === 'read-all' || value.id === id).forEach(value => value.readAt ??= new Date().toISOString());
+      save();
+      return success(null, 204);
+    }
+  }
   return null;
 }

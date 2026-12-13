@@ -23,6 +23,9 @@ export type AttemptSummary = {
   percent: number | null; finishedAt: string | null;
 };
 
+export type HistoryFilters = { classrooms: { id: string; title: string }[]; assignments: { id: string; classroomId: string; title: string }[] };
+export type PersonalRecord = { quizId: string; attemptId: string; title: string; versionNumber: number; percent: number; finishedAt: string };
+
 export type Progress = {
   completed: number; uniqueQuizzes: number; answered: number; correct: number;
   accuracy: number | null; average: number | null; practice: number; assessment: number;
@@ -95,5 +98,9 @@ type Membership = 'PENDING' | 'ACTIVE' | 'REMOVED' | 'LEFT';
 export type ClassroomMember = { id: string; alias: string; status: Membership };
 export type Assignment = { id: string; classroomId: string; quizVersionId: string; title: string; instructions: string; status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'ARCHIVED'; openAt: string | null; dueAt: string | null; lateUntil: string | null; attemptsAllowed: number; gradePolicy: 'BEST' | 'LATEST' };
 export type Grade = { assignmentId: string; state: 'MISSING' | 'IN_PROGRESS' | 'PENDING' | 'FINAL' | 'EXCUSED'; percent: number | null; attempts: number; late: boolean };
+export type GradeDetail = { grade: Grade; policy: Assignment['gradePolicy']; submissions: {
+  id: string; status: string; gradingStatus: string; percent: number | null; earnedPoints: number | null;
+  maxPoints: number | null; finishedAt: string | null; selected: boolean;
+}[] };
 export type Gradebook = { assignments: Pick<Assignment, 'id' | 'title'>[]; students: Page<{ id: string; alias: string; grades: Grade[] }> };
-export type Notification = { id: string; type: string; resourceId: string | null; message: string; createdAt: string; readAt: string | null };
+export type Notification = { id: string; type: string; resourceId: string | null; joinCode?: string | null; message: string; createdAt: string; readAt: string | null };

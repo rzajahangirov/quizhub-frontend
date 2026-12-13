@@ -92,8 +92,11 @@ export function LearnerHistory() {
   const { call } = useAuth();
   const [mode, setMode] = useState('');
   const [status, setStatus] = useState('');
+  const [classroomId, setClassroom] = useState('');
+  const [assignmentId, setAssignment] = useState('');
   const [page, setPage] = useState(0);
-  const load = useCallback((signal: AbortSignal) => v2.history(call, { mode, status, page }, signal), [call, mode, status, page]);
+  const filterOptions = useQuery(useCallback((signal: AbortSignal) => v2.historyFilters(call, signal), [call]));
+  const load = useCallback((signal: AbortSignal) => v2.history(call, { mode, status, classroomId, assignmentId, page }, signal), [call, mode, status, classroomId, assignmentId, page]);
   const query = useQuery(load);
   return <main className="content form-stack"><h1>Cəhd tarixçəsi</h1><LearnerNav />
     <div className="columns-two">
@@ -103,7 +106,15 @@ export function LearnerHistory() {
       <label>Status<select value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
         <option value="">Hamısı</option><option value="IN_PROGRESS">Davam edir</option><option value="SUBMITTED">Təhvil verilib</option><option value="TIMED_OUT">Vaxt bitib</option><option value="ABANDONED">Yarımçıq</option>
       </select></label>
+      <label>Sinif<select value={classroomId} disabled={filterOptions.loading} onChange={event => { setClassroom(event.target.value); setAssignment(''); setPage(0); }}>
+        <option value="">Hamısı</option>{filterOptions.data?.classrooms.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select></label>
+      <label>Tapşırıq<select value={assignmentId} disabled={filterOptions.loading} onChange={event => { setAssignment(event.target.value); setPage(0); }}>
+        <option value="">Hamısı</option>{filterOptions.data?.assignments.filter(item => !classroomId || item.classroomId === classroomId)
+          .map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select></label>
     </div>
+    {Boolean(filterOptions.error) && <button className="button align-start" onClick={filterOptions.reload}>Filtrləri yenilə</button>}
     <QueryPanel query={query}>{data => <><Attempts items={data.content} /><Pages page={page} total={data.totalPages} onChange={setPage} /></>}</QueryPanel>
   </main>;
 }
@@ -124,6 +135,22 @@ export function LearnerResult() {
   </main>;
 }
 
+function PersonalRecords() {
+  const { call } = useAuth();
+  const [page, setPage] = useState(0);
+  const records = useQuery(useCallback((signal: AbortSignal) => v2.records(call, page, signal), [call, page]));
+  return <section className="panel form-stack"><h2>Şəxsi rekordlar</h2>
+    <QueryPanel query={records}>{data => <>
+      {!data.content.length && <p className="muted">Hələ yekun qiymət yoxdur.</p>}
+      <ul className="learner-list">{data.content.map(item => <li className="split" key={item.quizId}>
+        <Link to={'/student/history/' + item.attemptId}>{item.title}</Link>
+        <span>{percent(item.percent)} · v{item.versionNumber} · {displayDate(item.finishedAt)}</span>
+      </li>)}</ul>
+      <Pages page={page} total={data.totalPages} onChange={setPage} />
+    </>}</QueryPanel>
+  </section>;
+}
+
 export function LearnerProgress() {
   const { call } = useAuth();
   const [days, setDays] = useState(30);
@@ -135,6 +162,7 @@ export function LearnerProgress() {
     </select></label>
     <QueryPanel query={query}>{data => <>
       <Metrics progress={data} />
+      <PersonalRecords />
       <section className="panel form-stack"><h2>Kateqoriyalar</h2>
         {data.categories.length === 0 ? <p className="muted">Bu dövr üçün nəticə yoxdur.</p>
           : data.categories.map(item => <div className="split" key={item.category}><span>{item.category}</span><span>{percent(item.average)} · {item.completed} cəhd</span></div>)}

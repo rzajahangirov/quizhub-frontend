@@ -5,12 +5,12 @@ import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
 import { Feedback } from '../components/Feedback';
-import { difficulties } from './model';
+import { difficulties, questionTypes } from './model';
 import type { CatalogQuiz } from './model';
 import { v2 } from './service';
 import { Pages, QueryPanel } from './ui';
 
-const first = { q: '', category: '', difficulty: '', language: '', tag: '', mode: '', sort: 'newest' };
+const first = { q: '', category: '', difficulty: '', language: '', tag: '', mode: '', duration: '', questionType: '', sort: 'newest' };
 
 export function CatalogCards({ items }: { items: CatalogQuiz[] }) {
   if (!items.length) return <p className="muted">Uyğun açıq viktorina yoxdur.</p>;
@@ -39,6 +39,7 @@ export function Discover() {
       q: String(fields.get('q')).trim(), category: String(fields.get('category')),
       difficulty: String(fields.get('difficulty')), language: String(fields.get('language')),
       tag: String(fields.get('tag')).trim(), mode: String(fields.get('mode')), sort: String(fields.get('sort')),
+      duration: String(fields.get('duration')), questionType: String(fields.get('questionType')),
     });
     setPage(0);
   }
@@ -57,6 +58,10 @@ export function Discover() {
         </select></label>
         <label>Dil<select name="language"><option value="">Hamısı</option><option>AZ</option><option>EN</option></select></label>
         <label>Rejim<select name="mode"><option value="">Hamısı</option><option value="ASSESSMENT">Qiymətləndirmə</option><option value="PRACTICE">Məşq</option></select></label>
+        <label>Vaxt limiti<select name="duration"><option value="">Hamısı</option><option value="SHORT">5 dəqiqəyədək</option><option value="MEDIUM">5–15 dəqiqə</option><option value="LONG">15 dəqiqədən çox</option><option value="UNTIMED">Limitsiz</option></select></label>
+        <label>Sual tipi<select name="questionType"><option value="">Hamısı</option>
+          {Object.entries(questionTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+        </select></label>
         <label>Etiket<input name="tag" maxLength={30} /></label>
         <label>Sıralama<select name="sort"><option value="newest">Ən yeni</option><option value="title">Başlıq</option><option value="popular">Ən çox oynanan</option><option value="rating">Reytinq</option></select></label>
       </div>

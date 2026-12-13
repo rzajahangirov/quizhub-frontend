@@ -1,7 +1,7 @@
 import { jsonRequest, request } from '../lib/api';
 import type { Started } from '../lib/guest';
 import type { Page } from '../lib/teacher';
-import type { AttemptSummary, CatalogQuiz, Dashboard, OwnRank, Profile, Progress, RankMetric, RankPeriod, Ranks } from './model';
+import type { AttemptSummary, CatalogQuiz, Dashboard, OwnRank, Profile, Progress, HistoryFilters, PersonalRecord, RankMetric, RankPeriod, Ranks } from './model';
 
 export type Call = <T>(path: string, options?: RequestInit) => Promise<T>;
 export const studentPath = '/students/me';
@@ -27,6 +27,8 @@ export const v2 = {
   progress: (call: Call, days: number, signal: AbortSignal) => call<Progress>(studentPath + '/progress' + search({ days }), { signal }),
   history: (call: Call, filters: Record<string, string | number>, signal: AbortSignal) =>
     call<Page<AttemptSummary>>(studentPath + '/attempts' + search(filters), { signal }),
+  historyFilters: (call: Call, signal: AbortSignal) => call<HistoryFilters>(studentPath + '/history-filters', { signal }),
+  records: (call: Call, page: number, signal: AbortSignal) => call<Page<PersonalRecord>>(studentPath + '/records' + search({ page }), { signal }),
   bookmarks: (call: Call, page: number, signal: AbortSignal) =>
     call<Page<CatalogQuiz>>(studentPath + '/bookmarks' + search({ page }), { signal }),
   bookmark: (call: Call, id: string, save: boolean) =>

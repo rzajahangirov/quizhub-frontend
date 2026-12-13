@@ -10,6 +10,7 @@ import { questionTypes } from './model';
 import { search } from './service';
 import { TypedQuestionForm } from './TypedQuestionForm';
 import { Pages, QueryPanel } from './ui';
+import { CsvImport } from './Operations';
 
 const banks = '/question-banks';
 
@@ -56,6 +57,9 @@ export function BankDetail() {
   const loadBank = useCallback((signal: AbortSignal) => call<Bank>(path, { signal }), [call, path]);
   const bank = useQuery(loadBank);
   const [q, setQ] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [targetBankId, setTarget] = useState('');
+  const targets = useQuery(useCallback((signal: AbortSignal) => call<Page<Bank>>(banks + '?size=100', { signal }), [call]));
   const [type, setType] = useState('');
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<BankQuestion | 'NEW' | null>(null);
@@ -81,6 +85,19 @@ export function BankDetail() {
     <QueryPanel query={bank}>{data => <header className="section-heading"><div><h1>{data.name}</h1><p>{data.description}</p></div>
       <button className="button primary" onClick={() => setEditing('NEW')} disabled={busy || data.archived}>Yeni sual</button>
     </header>}</QueryPanel>
+    {bank.data && !bank.data.archived && <details><summary>Banka CSV idxalı</summary><CsvImport path={path} refresh={questions.reload} /></details>}
+    {bank.data && !bank.data.archived && <form className="actions" onSubmit={event => {
+      event.preventDefault();
+      void act(async () => {
+        await call(path + '/questions/bulk-copy', jsonRequest('POST', { targetBankId, questionIds: selected }));
+        setSelected([]);
+      });
+    }}>
+      <label>Hədəf bank<select value={targetBankId} onChange={event => setTarget(event.target.value)} required>
+        <option value="">Bank seçin</option>{targets.data?.content.filter(item => !item.archived).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <button className="button" disabled={busy || !targetBankId || !selected.length}>Seçilənləri banka köçür ({selected.length})</button>
+    </form>}
     <form className="actions" onSubmit={event => {
       event.preventDefault(); const data = new FormData(event.currentTarget);
       setQ(String(data.get('q')).trim()); setType(String(data.get('type'))); setPage(0);
@@ -95,7 +112,10 @@ export function BankDetail() {
     <QueryPanel query={questions}>{data => <>
       {data.content.length === 0 && <p className="muted">Uyğun sual yoxdur.</p>}
       {data.content.map(item => <article className="panel split" key={item.id}>
-        <div><h2>{item.question.text}</h2><p>{questionTypes[item.question.type]} · {item.question.points} xal</p></div>
+        <div>{!bank.data?.archived && <label><input type="checkbox" checked={selected.includes(item.id)}
+          disabled={busy || (!selected.includes(item.id) && selected.length >= 100)}
+          onChange={event => setSelected(current => event.target.checked ? [...current, item.id] : current.filter(value => value !== item.id))} /> {item.question.text} seç</label>}
+          <h2>{item.question.text}</h2><p>{questionTypes[item.question.type]} · {item.question.points} xal</p></div>
         <div className="actions">
           <button className="button" disabled={busy} onClick={() => setEditing(item)}>Redaktə et</button>
           <button className="button danger" disabled={busy} onClick={() => {

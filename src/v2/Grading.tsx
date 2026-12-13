@@ -6,6 +6,7 @@ import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { Page } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
+import { AiAdvice } from './AiAdvice';
 import { search } from './service';
 import { Pages, QueryPanel } from './ui';
 
@@ -49,7 +50,7 @@ function GradeForm({ item, refresh }: { item: GradeItem; refresh: () => void }) 
     } catch (failure) { setError(describeError(failure)); }
     finally { setBusy(false); }
   }
-  return <form className="panel form-stack" onSubmit={event => void grade(event)}>
+  return <section className="panel form-stack"><form className="form-stack" onSubmit={event => void grade(event)}>
     <h2>{item.quizTitle}</h2><p>{item.prompt}</p><p className="muted">{item.rubric}</p>
     <blockquote className="student-answer">{item.answer}</blockquote>
     <p>{item.learnerAlias}</p>
@@ -58,5 +59,5 @@ function GradeForm({ item, refresh }: { item: GradeItem; refresh: () => void }) 
     {item.finalized && <label>Dəyişikliyin səbəbi<textarea name="reason" maxLength={500} required /></label>}
     {error && <Feedback>{error}</Feedback>}
     <button className="button primary align-start" disabled={busy}>Qiyməti saxla</button>
-  </form>;
+  </form>{!item.finalized && <AiAdvice target={{ answerId: item.id }} />}</section>;
 }

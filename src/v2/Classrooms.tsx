@@ -9,7 +9,7 @@ import type { Started } from '../lib/guest';
 import { displayDate } from '../lib/teacher';
 import type { Page, Summary, VersionSummary } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
-import type { Assignment, Classroom, ClassroomMember, Grade, Gradebook } from './model';
+import type { Assignment, Classroom, ClassroomMember, Grade, Gradebook, GradeDetail } from './model';
 import { search } from './service';
 import { Pages, QueryPanel } from './ui';
 
@@ -209,10 +209,15 @@ function GradebookPanel({ path }: { path: string }) {
   const { call, download } = useAuth();
   const [page, setPage] = useState(0);
   const [error, setError] = useState('');
+  const [detail, setDetail] = useState<{ path: string; label: string } | null>(null);
   const query = useQuery(useCallback((signal: AbortSignal) => call<Gradebook>(path + '/gradebook' + search({ page }), { signal }), [call, path, page]));
   return <section className="panel form-stack"><h2>Qiymət jurnalı</h2>
-    <button className="button align-start" onClick={() => void download(path + '/gradebook.csv')
-      .then(blob => saveFile(blob, 'quizhub-gradebook.csv')).catch(failure => setError(describeError(failure)))}>CSV yüklə</button>
+    <div className="actions">{(['csv', 'xlsx', 'pdf'] as const).map(format =>
+      <button key={format} className="button" onClick={() => {
+        setError('');
+        void download(path + '/gradebook.' + format).then(blob => saveFile(blob, 'quizhub-gradebook.' + format))
+          .catch(failure => setError(describeError(failure)));
+      }}>{format.toUpperCase()} yüklə</button>)}</div>
     {error && <Feedback>{error}</Feedback>}
     <QueryPanel query={query}>{data => <>
       {!data.assignments.length || !data.students.content.length ? <p className="muted">Jurnalda hələ qiymət yoxdur.</p>
@@ -221,9 +226,15 @@ function GradebookPanel({ path }: { path: string }) {
           <tbody>{data.students.content.map(student => <tr key={student.id}><th scope="row">{student.alias}</th>
             {data.assignments.map(item => {
               const slot = student.grades.find(grade => grade.assignmentId === item.id);
-              return <td key={item.id}>{slot ? (slot.percent !== null ? slot.percent + '%' : gradeLabels[slot.state]) + (slot.late ? ' · Gec' : '') : '—'}</td>;
+              const detailPath = '/assignments/' + item.id + '/grades/' + student.id;
+              return <td key={item.id}>{slot ? <button className="button" aria-expanded={detail?.path === detailPath}
+                aria-label={student.alias + ' · ' + item.title + ' · qiymət təfərrüatı'}
+                onClick={() => setDetail(detail?.path === detailPath ? null : { path: detailPath, label: student.alias + ' · ' + item.title })}>
+                {(slot.percent !== null ? slot.percent + '%' : gradeLabels[slot.state]) + (slot.late ? ' · Gec' : '')}
+              </button> : '—'}</td>;
             })}</tr>)}</tbody></table></div>}
-      <Pages page={page} total={data.students.totalPages} onChange={setPage} />
+      <Pages page={page} total={data.students.totalPages} onChange={next => { setDetail(null); setPage(next); }} />
+      {detail && <GradeDetails key={detail.path} path={detail.path} label={detail.label} />}
     </>}</QueryPanel>
   </section>;
 }
@@ -258,14 +269,26 @@ export function AssignmentDetail({ teacher = false }: { teacher?: boolean }) {
         {teacher && item.status === 'CLOSED' && <button className="button" disabled={busy} onClick={() => void transition('archive')}>Arxivlə</button>}
         {!teacher && item.status === 'PUBLISHED' && <button className="button primary" disabled={busy} onClick={() => void transition('start')}>Cəhdə başla</button>}
       </div>
-      {!teacher && <MyAssignmentGrade path={path} />}
+      {!teacher && <GradeDetails path={path + '/my-result/details'} label="Qiymətim" personal />}
     </>}</QueryPanel>
   </main>;
 }
 
-function MyAssignmentGrade({ path }: { path: string }) {
+function GradeDetails({ path, label, personal = false }: { path: string; label: string; personal?: boolean }) {
   const { call } = useAuth();
-  const query = useQuery(useCallback((signal: AbortSignal) => call<Grade>(path + '/my-result', { signal }), [call, path]));
-  return <QueryPanel query={query}>{grade => <p className="panel">{gradeLabels[grade.state]}
-    {grade.percent !== null && ' · ' + grade.percent + '%'} · {grade.attempts} cəhd</p>}</QueryPanel>;
+  const query = useQuery(useCallback((signal: AbortSignal) => call<GradeDetail>(path, { signal }), [call, path]));
+  return <QueryPanel query={query}>{({ grade, policy, submissions }) => <section className="panel form-stack">
+    <h3>{label}</h3>
+    <p>{gradeLabels[grade.state]}{grade.percent !== null && ' · ' + grade.percent + '%'} · {grade.attempts} cəhd</p>
+    <p>{policy === 'BEST' ? 'Ən yaxşı nəticə' : 'Son tamamlanmış nəticə'}</p>
+    {submissions.length === 0 ? <p className="muted">Cəhd yoxdur.</p> : <ul className="learner-list">
+      {submissions.map(submission => <li className="split" key={submission.id}>
+        <span>{submission.finishedAt ? displayDate(submission.finishedAt) : 'Davam edir'}
+          {submission.selected && ' · Jurnala daxil edilib'}</span>
+        <span>{submission.gradingStatus === 'PENDING' ? 'Qiymət gözlənilir' : submission.percent === null
+          ? '—' : submission.earnedPoints + ' / ' + submission.maxPoints + ' · ' + submission.percent + '%'}
+          {personal && submission.finishedAt && <>{' · '}<Link to={'/student/history/' + submission.id}>Nəticə</Link></>}</span>
+      </li>)}
+    </ul>}
+  </section>}</QueryPanel>;
 }

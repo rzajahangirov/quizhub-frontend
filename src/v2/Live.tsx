@@ -10,7 +10,8 @@ import { formatClock, secondsRemaining } from '../lib/guest';
 import type { PlayerQuestion } from '../lib/guest';
 import type { Page, Summary, VersionSummary } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
-import type { TypedAnswer } from './model';
+import { QuestionImage } from './QuestionImage';
+import type { Classroom, TypedAnswer } from './model';
 import { search } from './service';
 import { TypedAnswerInput } from './TypedAnswerInput';
 import { Pages, QueryPanel } from './ui';
@@ -161,11 +162,11 @@ export function LiveHost() {
       <p role="status">{states[snapshot.state]} · {snapshot.participantCount} iştirakçı</p>
       <LiveClock data={query.data} />
       {snapshot.answerCount !== undefined && <p>{snapshot.answerCount} cavab qəbul edilib</p>}
-      {snapshot.state === 'LOBBY' && <LiveShare pin={snapshot.pin} />}
+      {snapshot.state === 'LOBBY' && <><LiveShare pin={snapshot.pin} /><LiveInvitations path={path} /></>}
       <ul className="learner-list">{snapshot.roster?.map(item => <li className="split" key={item.id}>
         {item.displayName}{snapshot.state === 'LOBBY' && <button className="button" disabled={busy} onClick={() => void command('participants/' + item.id, 'DELETE')}>Çıxar</button>}
       </li>)}</ul>
-      {snapshot.question && <h2>{snapshot.question.text}</h2>}
+      {snapshot.question && <><h2>{snapshot.question.text}</h2>{snapshot.question.mediaId && <QuestionImage id={snapshot.question.mediaId} />}</>}
       <div className="actions">
         {snapshot.state === 'LOBBY' && <button className="button primary" disabled={busy || !snapshot.participantCount} onClick={() => void command('start')}>Başla</button>}
         {snapshot.state === 'QUESTION_OPEN' && <button className="button" disabled={busy} onClick={() => void command('rounds/' + snapshot.roundId + '/close')}>Turu bağla</button>}
@@ -181,6 +182,35 @@ export function LiveHost() {
       <Podium snapshot={snapshot} />
     </>}
   </main>;
+}
+
+function LiveInvitations({ path }: { path: string }) {
+  const { call } = useAuth();
+  const [classroomId, setClassroom] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const rooms = useQuery(useCallback((signal: AbortSignal) => call<Page<Classroom>>('/classrooms?size=100', { signal }), [call]));
+
+  async function invite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setNotice(null); setError('');
+    try {
+      const result = await call<{ invited: number }>(path + '/invitations', jsonRequest('POST', { classroomId }));
+      setNotice(result.invited > 0 ? result.invited + ' yeni dəvət göndərildi.' : 'Yeni dəvət göndərilmədi.');
+    } catch (failure) { setError(describeError(failure)); }
+    finally { setBusy(false); }
+  }
+
+  return <QueryPanel query={rooms}>{data => <form className="panel form-stack" onSubmit={event => void invite(event)}>
+    <label>Canlı oyuna dəvət ediləcək sinif<select value={classroomId} required onChange={event => setClassroom(event.target.value)}>
+      <option value="">Sinif seç</option>
+      {data.content.filter(room => room.status === 'ACTIVE').map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
+    </select></label>
+    <button className="button align-start" disabled={busy || !classroomId}>Dəvət göndər</button>
+    {notice && <Feedback variant="success">{notice}</Feedback>}
+    {error && <Feedback>{error}</Feedback>}
+  </form>}</QueryPanel>;
 }
 
 export function LiveEntry() {
@@ -247,6 +277,7 @@ function LivePlayer({ participant }: { participant: Participant }) {
       <LiveClock data={query.data} />
       {snapshot.state === 'QUESTION_OPEN' && snapshot.question && <>
         <h2 id="player-question">{snapshot.question.text}</h2>
+        {snapshot.question.mediaId && <QuestionImage id={snapshot.question.mediaId} token={participant.participantToken} mediaPath={path + '/media'} />}
         {snapshot.answered || answeredRound === snapshot.roundId ? <Feedback variant="success">Cavab qəbul edildi.</Feedback>
           : !snapshot.question.type || snapshot.question.type === 'SINGLE_CHOICE' || snapshot.question.type === 'TRUE_FALSE'
             ? <AnswerChoices questionId={snapshot.question.id} options={snapshot.question.options} selected={null} disabled={busy}

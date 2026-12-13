@@ -24,6 +24,7 @@ type State = {
   account: Account | null; users: Record<string, Account>; profiles: Record<string, Profile>;
   bookmarks: Record<string, string[]>; attempts: Attempt[];
   banks?: (Bank & { owner: string; questions: BankQuestion[] })[];
+  bankImports?: Record<string, { bankId: string; questions: TypedQuestion[] }>;
 };
 const key = 'quizhub.mock.v2';
 const testEmail = 'student@quizhub.test';
@@ -74,7 +75,7 @@ function attemptHistory(state: State) {
   });
 }
 
-export function mockRequest(path: string, init: RequestInit): Response {
+export async function mockRequest(path: string, init: RequestInit): Promise<Response> {
   const state = load();
   const checkpoint = () => sessionStorage.setItem(key, JSON.stringify(state));
   const url = new URL(path, 'http://mock.quizhub.test');
@@ -128,7 +129,37 @@ export function mockRequest(path: string, init: RequestInit): Response {
       const { owner: _owner, questions: _questions, ...bank } = item;
       return success(bank);
     }
+    if (part === 'import' && method === 'POST') {
+      state.bankImports ??= {};
+      if (questionId === 'preview' && init.body instanceof FormData) {
+        const file = init.body.get('file');
+        if (!(file instanceof File) || file.size > 2 * 1024 * 1024) return failure(422, 'INVALID_CSV');
+        const lines = (await file.text()).trim().split(/\r?\n/).slice(1);
+        const entries = lines.map(line => line.split(','));
+        const valid = entries.length > 0 && entries.every(row => row.length === 9 && row[0] === 'SINGLE_CHOICE');
+        const importId = crypto.randomUUID();
+        if (valid) state.bankImports[importId] = { bankId: id, questions: entries.map(row => ({
+          type: 'SINGLE_CHOICE', text: row[1], points: Number(row[2]), difficulty: 'MEDIUM', explanation: row[3],
+          options: row.slice(4, 8).map((label, index) => ({ text: label, correct: index + 1 === Number(row[8]) })),
+        })) };
+        checkpoint();
+        return success({ importId, valid, rows: entries.map((row, index) => ({ row: index + 2, text: row[1], errors: valid ? [] : ['CSV formatı uyğun deyil.'] })) });
+      }
+      const importId = String(data.importId);
+      const preview = state.bankImports[importId];
+      if (!preview || preview.bankId !== id) return failure(404, 'NOT_FOUND');
+      item.questions.push(...preview.questions.map(question => ({ id: crypto.randomUUID(), revision: 0, question })));
+      delete state.bankImports[importId]; checkpoint(); return success({ imported: preview.questions.length });
+    }
     if (part === 'questions') {
+      if (method === 'POST' && questionId === 'bulk-copy') {
+        const target = mine.find(bank => bank.id === data.targetBankId && !bank.archived);
+        const ids = Array.isArray(data.questionIds) ? data.questionIds : [];
+        const found = item.questions.filter(row => ids.includes(row.id));
+        if (!target || !ids.length || found.length !== ids.length) return failure(404, 'NOT_FOUND');
+        target.questions.push(...found.map(row => ({ ...row, id: crypto.randomUUID(), revision: 0 })));
+        checkpoint(); return success({ copied: found.length });
+      }
       if (method === 'GET') return success(page(item.questions.filter(row =>
         (!url.searchParams.get('q') || row.question.text.toLowerCase().includes(url.searchParams.get('q')!.toLowerCase()))
         && (!url.searchParams.get('type') || row.question.type === url.searchParams.get('type'))), url));
@@ -152,9 +183,13 @@ export function mockRequest(path: string, init: RequestInit): Response {
   if (route === '/discover/categories') return success([...new Set(quizzes.map(item => item.category))]);
   if (route === '/discover/quizzes') {
     const search = url.searchParams.get('q')?.toLocaleLowerCase('az') ?? '';
+    const duration = url.searchParams.get('duration');
+    const type = url.searchParams.get('questionType');
     const chosen = quizzes.filter(item => (!search || [item.title, item.description ?? '', ...item.tags].join(' ').toLocaleLowerCase('az').includes(search))
       && ['category', 'difficulty', 'language', 'mode'].every(field =>
         !url.searchParams.get(field) || item[field as 'category'] === url.searchParams.get(field))
+      && (!type || type === 'SINGLE_CHOICE' || (type === 'NUMERIC' && item.mode === 'ASSESSMENT'))
+      && (!duration || duration === (item.timeLimitSec === null ? 'UNTIMED' : item.timeLimitSec <= 300 ? 'SHORT' : item.timeLimitSec <= 900 ? 'MEDIUM' : 'LONG'))
       && (!url.searchParams.get('tag') || item.tags.includes(url.searchParams.get('tag')!)));
     return success(page(chosen, url));
   }
@@ -174,7 +209,13 @@ export function mockRequest(path: string, init: RequestInit): Response {
   if (route === '/students/me/dashboard') return success({ profile, progress, recent: completed, active: history.filter(item => item.status === 'IN_PROGRESS'), recommended: quizzes });
   if (route === '/students/me/progress') return success(progress);
   if (route === '/students/me/achievements') return success([{ code: 'FIRST_QUIZ', earnedAt: completed.length ? sampleTime : null }, { code: 'TEN_QUIZZES', earnedAt: null }]);
+  if (route === '/students/me/records') {
+    const best = new Map<string, typeof completed[number]>();
+    for (const row of completed) if (!best.has(row.quizId) || (row.percent ?? 0) > (best.get(row.quizId)?.percent ?? 0)) best.set(row.quizId, row);
+    return success(page([...best.values()].map(row => ({ ...row, attemptId: row.id, versionNumber: 1 })), url));
+  }
   if (route === '/students/me/attempts') return success(page(history.filter(item =>
+    !url.searchParams.has('classroomId') && !url.searchParams.has('assignmentId') &&
     (!url.searchParams.get('mode') || item.mode === url.searchParams.get('mode'))
     && (!url.searchParams.get('status') || item.status === url.searchParams.get('status'))), url));
   if (route === '/students/me/bookmarks') return success(page(quizzes.filter(quiz => state.bookmarks[accountId]?.includes(quiz.id)), url));
@@ -210,6 +251,7 @@ export function mockRequest(path: string, init: RequestInit): Response {
       if (!item.selected) return failure(422, 'ANSWERS_REQUIRED');
       item.complete = true; checkpoint(); return success(result(item));
     }
+    if (action === 'presence' || action === 'events') return success(null, 204);
     if (action === 'abandon') { item.abandoned = true; checkpoint(); return success(null, 204); }
     if (action === 'answers/' + questionId && method === 'PUT') {
       if (item.complete || item.abandoned) return failure(409, 'ATTEMPT_CLOSED');

@@ -8,6 +8,13 @@
 - İnteqrasiya [OpenAPI 2.0.0-rc.2](api/product-expansion-v2.openapi.yaml) ilə uzlaşdırılıb. SHA-256 `a9e3cd3315c07f2114f997ef76951766cc9588139de3f513c70c0c0fe62dd4c2`. Hər iki nüsxə eynidir. 98 yolun JSON strukturu, lokal istinadları və path parametrləri yoxlanıb.
 - [Spesifikasiya](PRODUCT_EXPANSION_V2.md) mənbə sənədi ilə eynidir. [API qərarları](PRODUCT_EXPANSION_DECISIONS.md) və [canlı protokol](api/live-events.md) seçilən davranışı izah edir.
 
+## Yekunlaşdırma mərhələsi — frontend handoff
+
+- Frontend başlanğıcı `5b5476242f1908177c7e172b0cd6f4d27c031171`, backend başlanğıcı `d69dce25bac6e39d2c7cdf7712d2eb3eb8511b4d`.
+- OpenAPI `2.0.0-rc.3` kataloq, sual bankı, qiymət, analitika, canlı oyun, AI və admin əlavələrini təsvir edir. Aşağıdakı qəbul matrisi inteqrasiya nəticələrinədək əvvəlki təsdiqlənmiş vəziyyəti göstərir.
+- `npm test` 10/10 və `npm run build` uğurlu. `npx playwright test --config playwright.mock.config.ts` izolə olunmuş lokal nüsxədə 8/8 uğurlu. 5173-dəki aktiv Vite prosesi saxlanıldı.
+- Mock ssenariləri müddət və tip filtrlərini, bank idxalı və surətini, versiya müqayisəsini və variant paylanmasını yoxlayır. Yeni server əməliyyatlarının real yoxlanması inteqrasiya mərhələsinə aiddir.
+
 ## Miqrasiyalar
 
 | ID | Dəyişiklik |

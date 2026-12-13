@@ -14,6 +14,14 @@
 
 The OpenAPI 3.1 document is serialized as JSON-compatible YAML so repository scripts can validate it without a new runtime dependency. Operations with `x-contract-detail: proposed` describe planned surface and aren't a claim of implemented IO. The delivery status records verified implementations and deviations. Optional external providers expose explicit unavailable state. Test fixtures are enabled only in Vite development/test mode using `VITE_PRODUCT_V2_MOCK=true`.
 
+## Finalization revision 2.0.0-rc.3
+
+- Discovery duration buckets are up to 300 seconds, 301–900 seconds, over 900 seconds, and untimed. The question filter checks the published version. Personalized history and records use account-scoped queries.
+- Bank CSV preview/apply is separate from the existing quiz draft revision flow. Bulk copy creates new question identities. Grade evidence is scoped to assignment owner or student, and export endpoints are scoped to the classroom owner.
+- Live invitations are lobby-only. Participant media uses the session bearer and active question scope. Presence heartbeats use a per-page UUID and serve advisory integrity only.
+- AI analytics sends aggregate statistics. Grading advice requires a manually anonymized excerpt and explicit confirmation. The teacher continues to assign the grade.
+- Frontend development mock mode remains opt-in. Binary exports, live media access control, suspended-account enforcement and connection signal detection require backend integration.
+
 ## Integrated revision 2.0.0-rc.2
 
 - Typed answers use the existing attempt capability. Legacy results retain question counts, and v2 adds exact point totals, grade status and delayed review. Optional per-question practice feedback locks that answer after its first save. Classroom attempts stay out of public standings.

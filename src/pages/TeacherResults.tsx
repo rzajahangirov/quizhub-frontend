@@ -6,13 +6,17 @@ import { useAuth } from '../lib/auth';
 import { displayDate, quizPath, statusLabel } from '../lib/teacher';
 import type { Page, VersionSummary } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
+import { AiAdvice } from '../v2/AiAdvice';
+import { QueryPanel } from '../v2/ui';
 import { saveFile } from '../v2/Classrooms';
 
 type Summary = { completedAttempts: number; bestScore: number | null; averagePercent: number | null };
 type Row = { attemptId: string; playerName: string; score: number; totalQuestions: number; durationSec: number; status: 'SUBMITTED' | 'TIMED_OUT'; finishedAt: string };
 type Results = { page: Page<Row>; summary: Summary };
 type Insights = { started: number; completed: number; learners: number; guests: number; pending: number;
-  medianPercent: number | null; passes: number; passEligible: number; partial: number; blank: number };
+  medianPercent: number | null; averagePercent?: number | null; passes: number; passEligible: number; partial: number; blank: number };
+type Distribution = { questionId: string; position: number; text: string; presented: number; blank: number;
+  options: { id: string; text: string; selected: number }[] };
 type Stats = { distribution: { below50: number; from50Below80: number; atLeast80: number };
   hardest: { questionId: string; position: number; text: string; errorPercent: number }[] };
 
@@ -33,6 +37,8 @@ function ResultsPage({ id }: { id: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [assignmentId, setAssignmentId] = useState('');
+  const [comparison, setComparison] = useState('');
+  const [showDistribution, setShowDistribution] = useState(false);
   const [timelineId, setTimelineId] = useState('');
   const versionQuery = version ? '?versionId=' + encodeURIComponent(version) : '';
 
@@ -44,6 +50,14 @@ function ResultsPage({ id }: { id: string }) {
   const insightsQuery = '?' + filters.toString();
   const loadInsights = useCallback((signal: AbortSignal) => call<Insights>(path + '/insights' + insightsQuery, { signal }), [call, path, insightsQuery]);
   const insights = useQuery(loadInsights);
+  const compareFilters = new URLSearchParams(filters);
+  if (comparison) compareFilters.set('versionId', comparison);
+  const comparisonQuery = '?' + compareFilters.toString();
+  const comparisonData = useQuery(useCallback((signal: AbortSignal) => comparison
+    ? call<Insights>(path + '/insights' + comparisonQuery, { signal }) : Promise.resolve(null), [call, comparison, path, comparisonQuery]));
+  const optionData = useQuery(useCallback((signal: AbortSignal) => showDistribution
+    ? call<Distribution[]>(path + '/option-distribution' + insightsQuery, { signal }) : Promise.resolve([]),
+  [call, insightsQuery, path, showDistribution]));
   const loadVersions = useCallback((signal: AbortSignal) => call<VersionSummary[]>(path + '/versions', { signal }), [call, path]);
   const loadStats = useCallback((signal: AbortSignal) => call<Stats>(path + '/stats' + versionQuery, { signal }), [call, path, versionQuery]);
   const loadResults = useCallback((signal: AbortSignal) => {
@@ -117,6 +131,34 @@ function ResultsPage({ id }: { id: string }) {
         <div><dt>Keçid həddini ödəyib</dt><dd>{insights.data.passes} / {insights.data.passEligible}</dd></div>
         <div><dt>Qismən / boş cavab</dt><dd>{insights.data.partial} / {insights.data.blank}</dd></div>
       </dl>}
+      <AiAdvice key={version} target={{ quizId: id, versionId: version || null }} />
+    </details>
+    <section className="panel form-stack">
+      <h2>Versiyaların müqayisəsi</h2>
+      <label>Müqayisə ediləcək versiya<select value={comparison} onChange={event => setComparison(event.target.value)}>
+        <option value="">Versiya seç</option>
+        {versions.data?.filter(item => item.status !== 'DRAFT' && item.id !== (version || versions.data?.find(candidate => candidate.status === 'PUBLISHED')?.id))
+          .map(item => <option key={item.id} value={item.id}>v{item.versionNumber} · {item.title}</option>)}
+      </select></label>
+      {comparison && <QueryPanel query={comparisonData}>{other => other && insights.data && <div className="table-wrap"><table>
+        <thead><tr><th scope="col">Göstərici</th><th scope="col">Əsas versiya</th><th scope="col">Müqayisə versiyası</th></tr></thead>
+        <tbody>{([
+          ['Tamamlanmış cəhd', insights.data.completed, other.completed],
+          ['Orta faiz', insights.data.averagePercent, other.averagePercent],
+          ['Median faiz', insights.data.medianPercent, other.medianPercent],
+          ['Keçən / qiymətləndirilən', insights.data.passes + ' / ' + insights.data.passEligible, other.passes + ' / ' + other.passEligible],
+        ] as const).map(([label, left, right]) => <tr key={label}><th scope="row">{label}</th><td>{left ?? '—'}</td><td>{right ?? '—'}</td></tr>)}</tbody>
+      </table></div>}</QueryPanel>}
+    </section>
+    <details className="panel form-stack" onToggle={event => setShowDistribution(event.currentTarget.open)}>
+      <summary>Cavab variantlarının paylanması</summary>
+      {showDistribution && <QueryPanel query={optionData}>{items => items.length === 0 ? <p>Məlumat yoxdur.</p> : items.map(item =>
+        <article key={item.questionId} className="form-stack"><h3>{item.position}. {item.text}</h3>
+          <p>{item.presented} təqdim edilib · {item.blank} boş cavab</p>
+          <ul className="learner-list">{item.options.map(option => <li key={option.id} className="split">
+            <span>{option.text}</span><strong>{option.selected} / {item.presented}</strong>
+          </li>)}</ul>
+        </article>)}</QueryPanel>}
     </details>
     {results.data && <section className="panel form-stack">
       <h2>Cəhdlər</h2>
@@ -152,7 +194,7 @@ function ResultsPage({ id }: { id: string }) {
   </main>;
 }
 
-const eventLabels: Record<string, string> = { VISIBILITY_HIDDEN: 'Tab gizləndi', FULLSCREEN_EXIT: 'Tam ekrandan çıxıldı', RECONNECT: 'Bağlantı bərpa olundu' };
+const eventLabels: Record<string, string> = { VISIBILITY_HIDDEN: 'Tab gizləndi', FULLSCREEN_EXIT: 'Tam ekrandan çıxıldı', RECONNECT: 'Bağlantı bərpa olundu', DUPLICATE_CONNECTION: 'Paralel bağlantı müşahidə olunub', UNUSUAL_ANSWER_TIMING: 'Qısa cavab aralıqları müşahidə olunub' };
 function AttemptTimeline({ path }: { path: string }) {
   const { call } = useAuth();
   const load = useCallback((signal: AbortSignal) => call<{ type: string; occurredAt: string }[]>(path, { signal }), [call, path]);

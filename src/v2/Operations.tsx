@@ -23,6 +23,7 @@ const notificationLabels: Record<string, string> = {
   QUIZ_MODERATION_NOTICE: 'Viktorinanızın açıq kataloq statusu dəyişdi.',
 };
 function notificationPath(item: Notification) {
+  if (item.type === 'LIVE_INVITE' && item.joinCode) return '/live/' + encodeURIComponent(item.joinCode);
   const id = item.resourceId ? encodeURIComponent(item.resourceId) : null;
   if (item.type === 'ACHIEVEMENT_EARNED') return '/student/achievements';
   if (!id) return null;
@@ -73,8 +74,9 @@ export function Inbox() {
 type ImportRow = { row: number; text: string; errors: string[] };
 type ImportPreview = { importId: string; rows: ImportRow[]; valid: boolean };
 
-export function CsvImport({ path, revision, refresh }: { path: string; revision: number; refresh: () => void }) {
+export function CsvImport({ path, revision, refresh }: { path: string; revision?: number; refresh: () => void }) {
   const { call, download } = useAuth();
+  const importPath = path + (revision === undefined ? '/import' : '/draft/import');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -87,14 +89,14 @@ export function CsvImport({ path, revision, refresh }: { path: string; revision:
       setError('Maksimum 2 MB həcmli CSV seçin.'); return;
     }
     setBusy(true);
-    try { setPreview(await call<ImportPreview>(path + '/draft/import/preview', { method: 'POST', body: form })); }
+    try { setPreview(await call<ImportPreview>(importPath + '/preview', { method: 'POST', body: form })); }
     catch (failure) { setError(describeError(failure)); }
     finally { setBusy(false); }
   }
   async function apply() {
     if (!preview?.valid) return;
     setBusy(true); setError('');
-    try { await call(path + '/draft/import', jsonRequest('POST', { importId: preview.importId, revision })); setPreview(null); refresh(); }
+    try { await call(importPath, jsonRequest('POST', { importId: preview.importId, revision })); setPreview(null); refresh(); }
     catch (failure) { setError(describeError(failure)); }
     finally { setBusy(false); }
   }
@@ -109,7 +111,7 @@ export function CsvImport({ path, revision, refresh }: { path: string; revision:
     {preview && <><ol>{preview.rows.map(row => <li key={row.row}>{row.text}
       {row.errors.length > 0 && <p><Feedback>{row.errors.join(' · ')}</Feedback></p>}
     </li>)}</ol>
-      <button className="button primary align-start" disabled={busy || !preview.valid} onClick={() => void apply()}>Qaralamaya əlavə et</button></>}
+      <button className="button primary align-start" disabled={busy || !preview.valid} onClick={() => void apply()}>{revision === undefined ? 'Banka əlavə et' : 'Qaralamaya əlavə et'}</button></>}
   </section>;
 }
 
@@ -199,8 +201,8 @@ export function MediaPicker({ value, onChange }: { value?: string; onChange: (id
   async function upload(file: File | undefined) {
     if (!file) return;
     setError('');
-    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setError('Maksimum 5 MB PNG və ya JPEG seçin.'); return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Maksimum 5 MB PNG, JPEG və ya WebP seçin.'); return;
     }
     setBusy(true);
     const body = new FormData(); body.set('file', file);
@@ -209,7 +211,7 @@ export function MediaPicker({ value, onChange }: { value?: string; onChange: (id
     finally { setBusy(false); }
   }
   return <div className="form-stack">
-    <label>Sual şəkli (PNG və ya JPEG)<input disabled={busy} type="file" accept="image/png,image/jpeg"
+    <label>Sual şəkli (PNG, JPEG və ya WebP)<input disabled={busy} type="file" accept="image/png,image/jpeg,image/webp"
       onChange={event => void upload(event.target.files?.[0])} /></label>
     {value && <QuestionImage id={value} />}
     {value && <button type="button" className="button align-start" onClick={() => onChange(undefined)}>Şəkil seçimini sil</button>}
@@ -232,8 +234,11 @@ export function Admin() {
     const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim();
     setBusy(true); setError('');
     try {
-      await call(moderationRoutes[tab] + '/' + item.id + (tab === 'quizzes' ? '/moderation' : ''),
-        jsonRequest('PATCH', { status: tab === 'reports' ? 'RESOLVED' : item.status === 'HIDDEN' ? 'VISIBLE' : 'HIDDEN', reason }));
+      const action = tab === 'quizzes' ? '/moderation' : tab === 'users' ? '/status' : '';
+      const status = tab === 'reports' ? 'RESOLVED' : tab === 'users'
+        ? item.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
+        : item.status === 'HIDDEN' ? 'VISIBLE' : 'HIDDEN';
+      await call(moderationRoutes[tab] + '/' + item.id + action, jsonRequest('PATCH', { status, reason }));
       listing.reload(); overview.reload();
     } catch (failure) { setError(describeError(failure)); }
     finally { setBusy(false); }
@@ -249,10 +254,10 @@ export function Admin() {
     {error && <Feedback>{error}</Feedback>}
     <QueryPanel query={listing}>{data => <>
       {!data.content.length && <p className="muted">Bu bölmədə qeyd yoxdur.</p>}
-      {data.content.map(item => <article className="panel form-stack" key={item.id}><h2>{item.label}</h2><p className="muted">{item.role ?? item.status}</p>
-        {tab !== 'users' && <form className="actions" onSubmit={event => void update(event, item)}>
+      {data.content.map(item => <article className="panel form-stack" key={item.id}><h2>{item.label}</h2><p className="muted">{[item.role, item.status].filter(Boolean).join(' · ')}</p>
+        {(tab !== 'users' || item.role !== 'SUPER_ADMIN') && <form className="actions" onSubmit={event => void update(event, item)}>
           <label>Səbəb<input name="reason" required maxLength={500} /></label>
-          <button disabled={busy} className="button">{tab === 'reports' ? 'Həll et' : item.status === 'HIDDEN' ? 'Bərpa et' : 'Gizlət'}</button>
+          <button disabled={busy} className="button">{tab === 'reports' ? 'Həll et' : tab === 'users' ? item.status === 'SUSPENDED' ? 'Aktivləşdir' : 'Hesabı dayandır' : item.status === 'HIDDEN' ? 'Bərpa et' : 'Gizlət'}</button>
         </form>}
       </article>)}
       <Pages page={page} total={data.totalPages} onChange={setPage} />
