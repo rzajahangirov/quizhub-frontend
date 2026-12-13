@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QuizHub product expansion",
-    "version": "2.0.0-rc.3",
+    "version": "2.0.0-rc.4",
     "description": "Additive v2 contract over /api/v1. Delivery status and verification evidence are documented in PRODUCT_EXPANSION_STATUS.md."
   },
   "servers": [
@@ -2584,7 +2584,7 @@
       "post": {
         "summary": "Allowed bounded integrity event; if enabled",
         "x-role": "G / own S",
-        "x-contract-detail": "proposed",
+        "x-contract-detail": "specified",
         "security": [
           {
             "attemptBearer": []
@@ -2602,27 +2602,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful post",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "object",
-                      "additionalProperties": true
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ]
-                }
-              }
-            }
+          "204": {
+            "description": "Recorded, or ignored by the two-second per-type cooldown."
           },
           "default": {
             "$ref": "#/components/responses/Failure"
@@ -2650,7 +2631,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Only client-observable types are accepted. Requires integrity to be enabled on the published version and an open attempt (409 otherwise). At most 100 events per attempt; events never change scores or ranking."
       }
     },
     "/attempts/{id}/submit": {
@@ -6089,7 +6071,7 @@
       "get": {
         "summary": "Safe paged account summary",
         "x-role": "M",
-        "x-contract-detail": "proposed",
+        "x-contract-detail": "specified",
         "security": [
           {
             "accountBearer": []
@@ -6105,7 +6087,37 @@
                   "properties": {
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminAccount"
+                          }
+                        },
+                        "pageNumber": {
+                          "type": "integer"
+                        },
+                        "pageSize": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "totalPages": {
+                          "type": "integer"
+                        },
+                        "last": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "content",
+                        "pageNumber",
+                        "pageSize",
+                        "totalElements",
+                        "totalPages",
+                        "last"
+                      ]
                     },
                     "message": {
                       "type": "string"
@@ -6224,7 +6236,8 @@
               }
             }
           }
-        }
+        },
+        "description": "SUPER_ADMIN only. Admin accounts and unknown ids return 404, so an admin cannot suspend another admin or themselves. Suspension revokes all refresh sessions, bumps the account auth version so every issued access token stops working, and disables account-linked attempt, media and live capabilities. Restoring requires a new login; earlier tokens stay invalid. Requests that do not change the state are idempotent and not logged again. History, grades and ranked credits are preserved."
       }
     },
     "/admin/quizzes": {
@@ -6840,13 +6853,25 @@
                         "type": "object",
                         "properties": {
                           "type": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "VISIBILITY_HIDDEN",
+                              "FULLSCREEN_EXIT",
+                              "RECONNECT",
+                              "DUPLICATE_CONNECTION",
+                              "UNUSUAL_ANSWER_TIMING"
+                            ]
                           },
                           "occurredAt": {
                             "type": "string",
                             "format": "date-time"
                           }
-                        }
+                        },
+                        "required": [
+                          "type",
+                          "occurredAt"
+                        ],
+                        "description": "DUPLICATE_CONNECTION and UNUSUAL_ANSWER_TIMING are server-observed advisory signals. Timing is flagged when the five intervals between the six newest first answers are all under 400 ms."
                       }
                     },
                     "message": {
@@ -7204,8 +7229,16 @@
                       "type": "object",
                       "properties": {
                         "importId": {
-                          "type": "string",
-                          "format": "uuid"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null when any row is invalid; nothing can be applied."
                         },
                         "valid": {
                           "type": "boolean"
@@ -7729,7 +7762,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Heartbeat with a random per-page UUID (not a device fingerprint). Overlapping heartbeats from different page ids may record DUPLICATE_CONNECTION (one per minute); reloads that replace a page id do not. At most four live page ids per attempt; heartbeats within five seconds of the previous one are ignored."
       }
     },
     "/live/sessions/{id}/media/{assetId}": {
@@ -7764,9 +7798,15 @@
         ],
         "responses": {
           "200": {
-            "description": "File",
+            "description": "Image of the currently open round. WebP uploads are stored as PNG.",
             "content": {
               "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -7777,7 +7817,8 @@
           "default": {
             "$ref": "#/components/responses/Failure"
           }
-        }
+        },
+        "description": "Requires this session's participant token and an open round whose question shows the asset; otherwise 404. Responses are no-store and nosniff."
       }
     },
     "/live/sessions/{id}/invitations": {
@@ -7925,7 +7966,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Advisory only and never changes grades. 503 AI_NOT_CONFIGURED without a configured provider, 502 AI_PROVIDER_FAILED on provider errors, 429 after six requests per teacher per minute. Only aggregate statistics of an owned quiz are sent."
       }
     },
     "/ai/advice/grading": {
@@ -7998,7 +8040,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Advisory only and never changes grades. 503 AI_NOT_CONFIGURED without a configured provider, 502 AI_PROVIDER_FAILED on provider errors, 429 after six requests per teacher per minute. Only the teacher-supplied excerpt and the question's maximum points are sent; the stored answer is not. Excerpts containing an email address, URL or phone number are rejected."
       }
     }
   },
@@ -9933,7 +9976,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Live PIN, present only on LIVE_INVITE while the invited session is still in its lobby."
           }
         },
         "required": [
@@ -10169,6 +10213,28 @@
           },
           "late": {
             "type": "boolean"
+          },
+          "earnedPoints": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only for FINAL grades."
+          },
+          "maxPoints": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only for FINAL grades."
           }
         },
         "required": [
@@ -10461,7 +10527,19 @@
                   "type": "string"
                 },
                 "gradingStatus": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "FINALIZED"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null while the attempt is still in progress or was abandoned."
                 },
                 "percent": {
                   "anyOf": [
@@ -10525,6 +10603,40 @@
           "grade",
           "policy",
           "submissions"
+        ]
+      },
+      "AdminAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "description": "Public alias or display name; never an email."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "TEACHER",
+              "STUDENT",
+              "SUPER_ADMIN"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status",
+          "role"
         ]
       }
     },
