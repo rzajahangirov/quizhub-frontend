@@ -99,6 +99,11 @@ test('mobile student completes a typed ranked quiz, with opt-in, privacy and exp
     });
     expect(unavailable.status()).toBe(503);
     expect((await unavailable.json()).code).toBe('AI_NOT_CONFIGURED');
+    const advice = await page.request.post('/api/v1/ai/advice/analytics', {
+      headers: { authorization: 'Bearer ' + teacherToken }, data: { quizId: quiz.id, versionId: quiz.versionId },
+    });
+    expect(advice.status()).toBe(503);
+    expect((await advice.json()).code).toBe('AI_NOT_CONFIGURED');
 
     const activity = await makeQuiz(page, teacherToken, 'Practice browser ' + randomUUID().slice(0, 8), [
       { text: 'Which city is the capital?', explanation: 'Baku is the capital.', options: choices },
@@ -161,8 +166,10 @@ test('student assignment flows through pending essay, owner grading and the grad
     await student.reload();
     await student.getByRole('link', { name: 'Evidence assignment' }).click();
     await student.getByRole('button', { name: 'Cəhdə başla' }).click();
+    const autosave = student.waitForResponse(response => /\/api\/v1\/attempts\/[^/]+\/answers\//.test(response.url())
+      && response.request().method() === 'PUT');
     await student.getByRole('textbox', { name: 'Cavab' }).fill('The evidence supports the result.');
-    await student.getByRole('button', { name: 'Cavabı saxla' }).click();
+    expect((await autosave).status()).toBe(200);
     await expect(student.getByText('Cavab saxlanıldı.')).toBeVisible();
     await student.getByRole('button', { name: 'Nəticəni göstər' }).click();
     await expect(student.getByText('Müəllimin qiymətləndirməsi gözlənilir.')).toBeVisible();
@@ -175,7 +182,16 @@ test('student assignment flows through pending essay, owner grading and the grad
     await page.getByRole('button', { name: 'Qiyməti saxla' }).click();
     await expect(page.getByText('Bu statusda cavab yoxdur.')).toBeVisible();
     await page.goto('/teacher/classrooms/' + room.id);
-    await expect(page.getByRole('cell', { name: '75%' })).toBeVisible();
+    const grade = page.getByRole('button', { name: /Evidence assignment · qiymət təfərrüatı/ });
+    await expect(grade).toHaveText('75%');
+    await grade.click();
+    await expect(page.getByText(/Jurnala daxil edilib/)).toBeVisible();
+    for (const [format, magic] of [['xlsx', 'PK'], ['pdf', '%PDF']]) {
+      const downloadPromise = page.waitForEvent('download');
+      await page.getByRole('button', { name: format.toUpperCase() + ' yüklə' }).click();
+      const download = await downloadPromise;
+      expect((await readFile(await download.path())).subarray(0, magic.length).toString()).toBe(magic);
+    }
     await student.goto(resultUrl);
     await expect(student.getByRole('heading', { name: 'Nəticəniz' })).toBeVisible();
     await expect(student.locator('.result-score')).toContainText('75');
@@ -183,6 +199,25 @@ test('student assignment flows through pending essay, owner grading and the grad
     await student.goto('/notifications');
     await student.getByRole('link', { name: 'Cəhdinizin qiyməti hazırdır.' }).click();
     await expect(student.getByRole('heading', { name: 'Cəhdin nəticəsi' })).toBeVisible();
+    await student.goto('/student/history');
+    // A label that wraps a <select> also contains the option texts, so match the combobox by accessible name.
+    await student.getByRole('combobox', { name: 'Sinif', exact: true }).selectOption(room.id);
+    await student.getByRole('combobox', { name: 'Tapşırıq', exact: true }).selectOption(assignment.id);
+    const filtered = student.getByRole('listitem').filter({ hasText: quiz.title });
+    await expect(filtered).toHaveCount(1);
+    await expect(filtered.getByRole('link', { name: /75/ })).toBeVisible();
+    const liveQuiz = await makeQuiz(page, teacherToken, 'Invitation browser', [{ text: 'Choose Baku', options: choices }]);
+    const session = await api<{ id: string; pin: string }>(page, teacherToken, 'POST', '/live/sessions',
+      { quizVersionId: liveQuiz.versionId, maxParticipants: 2, roundTimeSec: 60, reviewEnabled: true });
+    await page.goto('/teacher/live/' + session.id);
+    await page.getByLabel('Canlı oyuna dəvət ediləcək sinif').selectOption(room.id);
+    await page.getByRole('button', { name: 'Dəvət göndər' }).click();
+    await expect(page.getByText('1 yeni dəvət göndərildi.')).toBeVisible();
+    await page.getByRole('button', { name: 'Dəvət göndər' }).click();
+    await expect(page.getByText('Yeni dəvət göndərilmədi.')).toBeVisible();
+    await student.goto('/notifications');
+    await student.getByRole('link', { name: 'You are invited to a live quiz.' }).click();
+    await expect(student).toHaveURL(new RegExp('/live/' + session.pin + '$'));
   } finally {
     await context.close();
   }
