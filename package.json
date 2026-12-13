@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:staging": "tsc --noEmit && vite build --mode staging",
     "test": "vitest run src",
     "preview": "vite preview",
     "test:e2e": "playwright test"
