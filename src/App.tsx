@@ -7,6 +7,10 @@ import { Discover, DiscoverDetail } from './v2/Discover';
 import { Achievements, Bookmarks, LearnerDashboard, LearnerHistory, LearnerProgress, LearnerResult, LearnerSettings } from './v2/Learner';
 import { Leaderboard } from './v2/Leaderboard';
 import { BankDetail, QuestionBanks } from './v2/QuestionBank';
+import { AssignmentDetail, ClassroomDetail, Classrooms } from './v2/Classrooms';
+import { Grading } from './v2/Grading';
+import { LiveEntry, LiveHost, LiveSessions } from './v2/Live';
+import { Admin, Inbox } from './v2/Operations';
 import { Feedback, Loading } from './components/Feedback';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
@@ -52,6 +56,7 @@ function Shell() {
           <Link to="/discover">Kəşf et</Link>
           <Link to="/leaderboard">Sıralama</Link>
           <Link to={account ? accountHome(account.role) : '/teacher'}>{account?.role === 'STUDENT' ? 'Tələbə paneli' : account?.role === 'SUPER_ADMIN' ? 'İdarəetmə' : 'Müəllim paneli'}</Link>
+          {account && <Link to="/notifications">Bildirişlər</Link>}
           {account && <button className="text-button" disabled={leaving} onClick={() => void signOut()}>Çıxış</button>}
           <button className="theme-toggle" aria-label="Tünd tema" aria-pressed={dark}
             onClick={() => setDark(value => !value)}><span aria-hidden="true">{dark ? '☀' : '☾'}</span></button>
@@ -66,11 +71,11 @@ function Shell() {
   </>;
 }
 
-function RoleGuard({ role }: { role: Role }) {
+function RoleGuard({ role }: { role?: Role }) {
   const auth = useAuth();
   if (!auth.ready) return <main className="content"><Loading /></main>;
   if (!auth.account) return <Navigate to="/login" replace />;
-  if (auth.account.role !== role) return <main className="content"><Feedback>Bu bölmə üçün icazəniz yoxdur.</Feedback></main>;
+  if (role && auth.account.role !== role) return <main className="content"><Feedback>Bu bölmə üçün icazəniz yoxdur.</Feedback></main>;
   return <Outlet />;
 }
 
@@ -90,6 +95,9 @@ export function App() {
       <Route path="discover" element={<Discover />} />
       <Route path="discover/:id" element={<DiscoverDetail />} />
       <Route path="leaderboard" element={<Leaderboard />} />
+      <Route path="live/:pin" element={<LiveEntry />} />
+      <Route element={<RoleGuard />}><Route path="notifications" element={<Inbox />} /></Route>
+      <Route element={<RoleGuard role="SUPER_ADMIN" />}><Route path="admin" element={<Admin />} /></Route>
       <Route element={<RoleGuard role="STUDENT" />}>
         <Route path="student" element={<LearnerDashboard />} />
         <Route path="student/history" element={<LearnerHistory />} />
@@ -98,6 +106,9 @@ export function App() {
         <Route path="student/achievements" element={<Achievements />} />
         <Route path="student/bookmarks" element={<Bookmarks />} />
         <Route path="student/settings" element={<LearnerSettings />} />
+        <Route path="student/classrooms" element={<Classrooms />} />
+        <Route path="student/classrooms/:id" element={<ClassroomDetail />} />
+        <Route path="student/assignments/:id" element={<AssignmentDetail />} />
       </Route>
       <Route path="play/:code" element={<PlayPreview />} />
       <Route path="attempt/:id" element={<PlayerPage />} />
@@ -106,6 +117,12 @@ export function App() {
         <Route path="teacher" element={<TeacherDashboard />} />
         <Route path="teacher/question-bank" element={<QuestionBanks />} />
         <Route path="teacher/question-bank/:id" element={<BankDetail />} />
+        <Route path="teacher/classrooms" element={<Classrooms teacher />} />
+        <Route path="teacher/classrooms/:id" element={<ClassroomDetail teacher />} />
+        <Route path="teacher/assignments/:id" element={<AssignmentDetail teacher />} />
+        <Route path="teacher/grading" element={<Grading />} />
+        <Route path="teacher/live" element={<LiveSessions />} />
+        <Route path="teacher/live/:id" element={<LiveHost />} />
         <Route path="teacher/quizzes/:id/edit" element={<TeacherEditor />} />
         <Route path="teacher/quizzes/:id/preview" element={<TeacherPreview />} />
         <Route path="teacher/quizzes/:id/results" element={<TeacherResults />} />

@@ -2024,7 +2024,7 @@
       "post": {
         "summary": "Validated atomic apply, revision",
         "x-role": "T",
-        "x-contract-detail": "proposed",
+        "x-contract-detail": "specified",
         "security": [
           {
             "accountBearer": []
@@ -2066,6 +2066,29 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "importId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "importId"
+                ]
+              }
+            }
           }
         }
       }
@@ -2850,7 +2873,7 @@
       "put": {
         "summary": "Points/feedback/revision; reason for regrade",
         "x-role": "T",
-        "x-contract-detail": "proposed",
+        "x-contract-detail": "specified",
         "security": [
           {
             "accountBearer": []
@@ -2892,6 +2915,39 @@
           },
           "default": {
             "$ref": "#/components/responses/Failure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "points": {
+                    "type": "number"
+                  },
+                  "feedback": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "revision",
+                  "points",
+                  "feedback",
+                  "reason"
+                ]
+              }
+            }
           }
         }
       }
@@ -3607,7 +3663,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful post",
+            "description": "Successful operation",
             "content": {
               "application/json": {
                 "schema": {
@@ -3615,9 +3671,6 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/Assignment"
-                    },
-                    "message": {
-                      "type": "string"
                     }
                   },
                   "required": [
@@ -3636,7 +3689,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Assignment"
+                "$ref": "#/components/schemas/AssignmentInput"
               }
             }
           }
@@ -3713,7 +3766,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful patch",
+            "description": "Successful operation",
             "content": {
               "application/json": {
                 "schema": {
@@ -3721,9 +3774,6 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/Assignment"
-                    },
-                    "message": {
-                      "type": "string"
                     }
                   },
                   "required": [
@@ -3742,7 +3792,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Assignment"
+                "$ref": "#/components/schemas/AssignmentInput"
               }
             }
           }
@@ -4065,17 +4115,14 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful post",
+            "description": "Successful operation",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Started"
-                    },
-                    "message": {
-                      "type": "string"
+                      "$ref": "#/components/schemas/AssignmentStarted"
                     }
                   },
                   "required": [
@@ -4095,7 +4142,7 @@
       "get": {
         "summary": "Own selected grade, status and attempts",
         "x-role": "S",
-        "x-contract-detail": "proposed",
+        "x-contract-detail": "specified",
         "security": [
           {
             "accountBearer": []
@@ -4114,18 +4161,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful get",
+            "description": "Successful operation",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
-                    },
-                    "message": {
-                      "type": "string"
+                      "$ref": "#/components/schemas/Grade"
                     }
                   },
                   "required": [
@@ -4195,7 +4238,7 @@
       "get": {
         "summary": "Paged roster and assignment grades",
         "x-role": "T",
-        "x-contract-detail": "proposed",
+        "x-contract-detail": "specified",
         "security": [
           {
             "accountBearer": []
@@ -4214,18 +4257,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful get",
+            "description": "Successful operation",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
-                    },
-                    "message": {
-                      "type": "string"
+                      "$ref": "#/components/schemas/Gradebook"
                     }
                   },
                   "required": [
@@ -6720,6 +6759,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "passwordRequired": {
+            "type": "boolean",
+            "readOnly": true
           }
         },
         "required": [
@@ -8074,6 +8117,10 @@
                 "points"
               ]
             }
+          },
+          "answerCount": {
+            "type": "integer",
+            "description": "Host-only count of accepted round answers"
           }
         },
         "required": [
@@ -8270,6 +8317,212 @@
         "required": [
           "code",
           "earnedAt"
+        ]
+      },
+      "AssignmentInput": {
+        "type": "object",
+        "properties": {
+          "quizVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "openAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attemptsAllowed": {
+            "type": "integer"
+          },
+          "gradePolicy": {
+            "type": "string",
+            "enum": [
+              "BEST",
+              "LATEST"
+            ]
+          }
+        },
+        "required": [
+          "quizVersionId",
+          "title",
+          "attemptsAllowed",
+          "gradePolicy"
+        ]
+      },
+      "AssignmentStarted": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Started"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        ]
+      },
+      "Grade": {
+        "type": "object",
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "MISSING",
+              "IN_PROGRESS",
+              "PENDING",
+              "FINAL",
+              "EXCUSED"
+            ]
+          },
+          "percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "late": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assignmentId",
+          "state",
+          "percent",
+          "attempts",
+          "late"
+        ]
+      },
+      "Gradebook": {
+        "type": "object",
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title"
+              ]
+            }
+          },
+          "students": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "alias": {
+                          "type": "string"
+                        },
+                        "grades": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Grade"
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "alias",
+                        "grades"
+                      ]
+                    }
+                  },
+                  "pageNumber": {
+                    "type": "integer"
+                  },
+                  "pageSize": {
+                    "type": "integer"
+                  },
+                  "totalElements": {
+                    "type": "integer"
+                  },
+                  "totalPages": {
+                    "type": "integer"
+                  },
+                  "last": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "content",
+                  "pageNumber",
+                  "pageSize",
+                  "totalElements",
+                  "totalPages",
+                  "last"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "assignments",
+          "students"
         ]
       }
     },

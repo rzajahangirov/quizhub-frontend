@@ -38,7 +38,12 @@ export type Result = {
   status: 'SUBMITTED' | 'TIMED_OUT';
   score: number;
   totalQuestions: number;
-  percent: number;
+  percent: number | null;
+  gradingStatus?: 'PENDING' | 'FINALIZED';
+  earnedPoints?: number | null;
+  maxPoints?: number;
+  partialCount?: number;
+  reviewReleaseAt?: string | null;
   correctCount: number;
   incorrectCount: number;
   unansweredCount: number;

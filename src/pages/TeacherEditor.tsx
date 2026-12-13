@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DraftSettings } from '../components/DraftSettings';
 import { Feedback, Loading } from '../components/Feedback';
 import { QuestionForm } from '../components/QuestionForm';
+import { AuthoringAssistant, CsvImport } from '../v2/Operations';
 import { ShareQuiz } from '../components/ShareQuiz';
 import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -126,6 +127,11 @@ function Editor({ id }: { id: string }) {
       <details className="panel"><summary>Bankdan əlavə et</summary><BankPicker busy={busy} onCopy={ids => perform(async () => {
         await call(path + '/draft/questions/from-bank', jsonRequest('POST', { revision: draft.revision, questionIds: ids }));
       }, 'Suallar bankdan köçürüldü.')} /></details>
+      <details className="panel"><summary>CSV idxalı</summary><CsvImport key={draft.revision} path={path} revision={draft.revision} refresh={quizQuery.reload} /></details>
+      <details className="panel"><summary>AI ilə sual hazırla</summary><AuthoringAssistant onApply={async question => {
+        await call(path + '/draft/questions', jsonRequest('POST', { ...question, revision: draft.revision }));
+        quizQuery.reload();
+      }} /></details>
       <section className="panel form-stack">
         <div className="section-heading"><h2>Suallar ({draft.questions.length})</h2>
           <div className="actions">

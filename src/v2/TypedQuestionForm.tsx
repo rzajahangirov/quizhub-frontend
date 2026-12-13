@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Feedback } from '../components/Feedback';
+import { MediaPicker } from './Operations';
 import { difficulties, questionTypes } from './model';
 import type { Difficulty, QuestionType, TypedQuestion } from './model';
 
@@ -13,13 +14,14 @@ export function TypedQuestionForm({ initial, busy, onSave, onCancel }: {
   const [options, setOptions] = useState(() => initial && 'options' in initial ? initial.options : blankOptions);
   const [truth, setTruth] = useState(initial?.type !== 'TRUE_FALSE' || Boolean(initial.options[0]?.correct));
   const [error, setError] = useState('');
+  const [mediaId, setMediaId] = useState(initial?.mediaId);
   const choice = type === 'SINGLE_CHOICE' || type === 'MULTIPLE_CHOICE';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const text = (name: string) => String(fields.get(name) ?? '').trim();
-    const base = { text: text('text'), explanation: text('explanation') || null,
+    const base = { text: text('text'), explanation: text('explanation') || null, mediaId,
       points: Number(text('points')), difficulty: text('difficulty') as Difficulty };
     if (!base.text) { setError('Sualın mətnini yazın.'); return; }
     setError('');
@@ -73,6 +75,7 @@ export function TypedQuestionForm({ initial, busy, onSave, onCancel }: {
         {Object.entries(difficulties).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
     </div>
+    <MediaPicker value={mediaId} onChange={setMediaId} />
     {choice && <fieldset className="form-stack"><legend>Variantlar</legend>
       {options.map((option, index) => <div className="actions" key={index}>
         <label>Variant {index + 1}<input required maxLength={500} value={option.text}

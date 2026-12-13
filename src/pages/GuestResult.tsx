@@ -4,6 +4,7 @@ import { describeError, request } from '../lib/api';
 import { formatClock, readGuest } from '../lib/guest';
 import type { GuestSession, LeaderboardEntry, Result } from '../lib/guest';
 import { useQuery } from '../lib/useQuery';
+import { displayDate } from '../lib/teacher';
 import { Feedback, Loading } from '../components/Feedback';
 import { MissingAttempt } from './PlayerPage';
 
@@ -34,10 +35,15 @@ function AttemptResult({ id, session }: { id: string; session: GuestSession }) {
       <p className="eyebrow">Viktorina tamamlandı</p>
       <h1>Nəticəniz</h1>
       {result.status === 'TIMED_OUT' && <Feedback variant="info">Vaxt bitdi. Saxlanılmış cavablar hesablandı.</Feedback>}
-      <p className="result-score"><strong>{result.score} / {result.totalQuestions}</strong><span>{result.percent.toLocaleString('az-AZ', { maximumFractionDigits: 2 })}%</span></p>
+      {result.gradingStatus === 'PENDING' || result.percent === null
+        ? <Feedback variant="info">Müəllimin qiymətləndirməsi gözlənilir.</Feedback>
+        : <p className="result-score"><strong>{result.earnedPoints ?? result.score} / {result.maxPoints ?? result.totalQuestions}</strong>
+          <span>{result.percent.toLocaleString('az-AZ', { maximumFractionDigits: 2 })}%</span></p>}
+      {result.reviewReleaseAt && !result.review && <p>Cavab icmalı {displayDate(result.reviewReleaseAt)} tarixində açılır.</p>}
       <dl className="result-breakdown">
         <div><dt>Düzgün</dt><dd>{result.correctCount}</dd></div>
         <div><dt>Səhv</dt><dd>{result.incorrectCount}</dd></div>
+        {Boolean(result.partialCount) && <div><dt>Qismən düzgün</dt><dd>{result.partialCount}</dd></div>}
         <div><dt>Cavabsız</dt><dd>{result.unansweredCount}</dd></div>
         {result.durationSec !== null && <div><dt>Müddət</dt><dd>{formatClock(result.durationSec)}</dd></div>}
       </dl>
@@ -51,8 +57,8 @@ function AttemptResult({ id, session }: { id: string; session: GuestSession }) {
       <ol className="answer-review">
         {result.review.map(item => <li key={item.questionId}>
           <h3>{item.text}</h3>
-          <p>Sizin cavabınız · {item.options.find(option => option.id === item.selectedOptionId)?.text ?? 'Cavabsız'}</p>
-          <p>Düzgün cavab · {item.options.find(option => option.id === item.correctOptionId)?.text}</p>
+          <p>Sizin cavabınız · {item.options?.find(option => option.id === item.selectedOptionId)?.text ?? 'Cavabsız'}</p>
+          {item.correctOptionId && <p>Düzgün cavab · {item.options?.find(option => option.id === item.correctOptionId)?.text}</p>}
           {item.explanation && <p className="muted">{item.explanation}</p>}
         </li>)}
       </ol>

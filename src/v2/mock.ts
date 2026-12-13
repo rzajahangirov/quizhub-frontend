@@ -1,3 +1,4 @@
+import { operationMock } from './operations-mock';
 import type { Bank, BankQuestion, CatalogQuiz, Profile, Progress, RankRow, TypedQuestion } from './model';
 
 const sampleTime = '2026-12-12T10:00:00Z';
@@ -218,5 +219,5 @@ export function mockRequest(path: string, init: RequestInit): Response {
     }
     if (!action) return success(snapshot(item));
   }
-  return failure(503, 'MOCK_NOT_CONFIGURED');
+  return operationMock(url, method, data, ownsSession ? state.account : null, auth) ?? failure(503, 'MOCK_NOT_CONFIGURED');
 }
