@@ -91,7 +91,7 @@ function Editor({ id }: { id: string }) {
   return <main className="content form-stack">
     <Link to="/teacher" className="back-link">← Viktorinalar</Link>
     <header className="section-heading">
-      <div><p className="eyebrow">Viktorina redaktoru</p>
+      <div>
         <h1>{draft?.title ?? quiz.published?.title ?? 'Viktorina'}</h1>
         <span className={'badge ' + quiz.status.toLowerCase()}>{statusLabel[quiz.status]}</span>
         {draft && <span className="muted small"> · v{draft.versionNumber} · revision {draft.revision}</span>}
@@ -116,23 +116,12 @@ function Editor({ id }: { id: string }) {
     </header>
     {error && <div className="actions"><Feedback>{error}</Feedback><button className="button" onClick={quizQuery.reload}>Məlumatı yenilə</button></div>}
     {notice && <Feedback variant="success">{notice}</Feedback>}
-    {quiz.code && quiz.status === 'PUBLISHED' && <ShareQuiz code={quiz.code} />}
     {editable && draft && <>
-      <DraftSettings key={draft.revision} draft={draft} busy={busy} onSave={input => perform(async () => {
-        await call(path + '/draft', jsonRequest('PATCH', input));
-      }, 'Parametrlər saxlanıldı.')} />
-      <ExpansionSettingsForm key={'expansion-' + draft.revision} draft={draft} busy={busy} onSave={settings => perform(async () => {
-        await call(path + '/draft', jsonRequest('PATCH', settings));
-      }, 'Giriş ayarları saxlanıldı.')} />
-      <details className="panel"><summary>Bankdan əlavə et</summary><BankPicker busy={busy} onCopy={ids => perform(async () => {
-        await call(path + '/draft/questions/from-bank', jsonRequest('POST', { revision: draft.revision, questionIds: ids }));
-      }, 'Suallar bankdan köçürüldü.')} /></details>
-      <details className="panel"><summary>CSV idxalı</summary><CsvImport key={draft.revision} path={path} revision={draft.revision} refresh={quizQuery.reload} /></details>
-      <details className="panel"><summary>AI ilə sual hazırla</summary><AuthoringAssistant onApply={async question => {
-        await call(path + '/draft/questions', jsonRequest('POST', { ...question, revision: draft.revision }));
-        quizQuery.reload();
-      }} /></details>
-      <section className="panel form-stack">
+      <ol className="steps" aria-label="Viktorina hazırlama addımları">
+        <li><a href="#step-questions">Suallar</a></li><li><a href="#step-settings">Parametrlər</a></li>
+        <li><a href="#step-sources">Hazır suallar</a></li><li><a href="#step-publish">Dərc və paylaş</a></li>
+      </ol>
+      <section className="panel form-stack" id="step-questions">
         <div className="section-heading"><h2>Suallar ({draft.questions.length})</h2>
           <div className="actions">
             <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({})}>+ Sual əlavə et</button>
@@ -168,7 +157,28 @@ function Editor({ id }: { id: string }) {
           </li>)}
         </ol>
       </section>
+      <section className="form-stack" id="step-settings" aria-label="Parametrlər">
+        <DraftSettings key={draft.revision} draft={draft} busy={busy} onSave={input => perform(async () => {
+          await call(path + '/draft', jsonRequest('PATCH', input));
+        }, 'Parametrlər saxlanıldı.')} />
+        <ExpansionSettingsForm key={'expansion-' + draft.revision} draft={draft} busy={busy} onSave={settings => perform(async () => {
+          await call(path + '/draft', jsonRequest('PATCH', settings));
+        }, 'Giriş ayarları saxlanıldı.')} />
+      </section>
+      <section className="form-stack" id="step-sources" aria-labelledby="sources-title">
+        <h2 id="sources-title">Hazır suallar əlavə et</h2>
+        <details className="panel"><summary>Bankdan əlavə et</summary><BankPicker busy={busy} onCopy={ids => perform(async () => {
+          await call(path + '/draft/questions/from-bank', jsonRequest('POST', { revision: draft.revision, questionIds: ids }));
+        }, 'Suallar bankdan köçürüldü.')} /></details>
+        <details className="panel"><summary>CSV idxalı</summary><CsvImport key={draft.revision} path={path} revision={draft.revision} refresh={quizQuery.reload} /></details>
+        <details className="panel"><summary>AI ilə sual hazırla</summary><AuthoringAssistant onApply={async question => {
+          await call(path + '/draft/questions', jsonRequest('POST', { ...question, revision: draft.revision }));
+          quizQuery.reload();
+        }} /></details>
+      </section>
     </>}
+    <div className="form-stack" id="step-publish">
+      {quiz.code && quiz.status === 'PUBLISHED' && <ShareQuiz code={quiz.code} />}
     <section className="panel form-stack">
       <h2>Versiyalar</h2>
       {versionQuery.loading && <Loading />}
@@ -179,5 +189,6 @@ function Editor({ id }: { id: string }) {
         <button className="button" disabled={busy} onClick={() => void copy(version.id)}>Bu versiyanı kopyala</button>
       </div>)}
     </section>
+    </div>
   </main>;
 }
