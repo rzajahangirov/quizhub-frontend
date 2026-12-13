@@ -9,8 +9,8 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: origin,
-    channel: 'chrome',
-    trace: 'retain-on-failure',
+    channel: process.env.CI ? undefined : 'chrome',
+    trace: process.env.CI ? 'off' : 'retain-on-failure',
   },
   webServer: existingOrigin ? undefined : {
     command: 'npm run dev',
