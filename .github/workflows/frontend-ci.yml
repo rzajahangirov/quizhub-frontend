@@ -69,7 +69,9 @@ jobs:
 
   real-api:
     name: Verify against an isolated real backend
-    if: github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/feature/cicd-production-pipeline')
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -88,7 +90,7 @@ jobs:
       - name: Validate the peer commit
         id: peer
         env:
-          BACKEND_REVISION: ${{ inputs.backend_revision }}
+          BACKEND_REVISION: ${{ inputs.backend_revision || '326ffa4533bf8fa4ebef6cfef4a59bcc91476ade' }}
         run: |
           [[ "$BACKEND_REVISION" =~ ^[0-9a-f]{40}$ ]]
           echo "commit=$BACKEND_REVISION" >> "$GITHUB_OUTPUT"
