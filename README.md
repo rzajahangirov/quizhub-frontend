@@ -22,3 +22,16 @@ With this project beside `quiz-app-backend`, follow its README to start the thre
 With a local backend running and Google Chrome installed, run `npm run test:e2e`. The suite starts Vite and creates synthetic teachers, quizzes, and guest attempts. Use a disposable local database. To select a different backend or web port, set `QUIZHUB_PROXY_TARGET` or `QUIZHUB_WEB_PORT` and include the corresponding browser origin in `APP_ALLOWED_ORIGINS`.
 
 For an already running local stack, set `QUIZHUB_E2E_BASE_URL` to its browser origin before running the suite.
+
+## Product expansion development
+
+To run the local fixture transport with Vite on Windows:
+
+```powershell
+$env:VITE_PRODUCT_V2_MOCK = 'true'
+npm run dev
+```
+
+Use the fixture accounts in the [handoff notes](docs/PRODUCT_EXPANSION_STATUS.md). To run against the real backend, remove the mode variable and restart Vite. Production builds use the real API. API failures surface an error.
+
+Run mock browser checks with `npm run test:e2e -- --config playwright.mock.config.ts`. Run the legacy and real integration browser suite with `npm run test:e2e`.
