@@ -1,3 +1,5 @@
+import type { ExpansionSettings, TypedQuestion } from '../v2/model';
+
 export type Status = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type VersionStatus = 'DRAFT' | 'PUBLISHED' | 'SUPERSEDED';
 export type Summary = {
@@ -5,10 +7,10 @@ export type Summary = {
 };
 export type VersionSummary = { id: string; versionNumber: number; status: VersionStatus; title: string; revision: number; publishedAt: string | null };
 export type Option = { id: string; position: number; text: string; correct: boolean };
-export type Question = { id: string; text: string; explanation: string | null; position: number; options: Option[] };
+export type Question = { id: string; text: string; explanation: string | null; position: number; options: Option[]; typed?: TypedQuestion | null };
 export type Draft = VersionSummary & {
   description: string | null; category: string; timeLimitSec: number | null; shuffleQuestions: boolean;
-  shuffleOptions: boolean; showLeaderboard: boolean; showAnswerReview: boolean; questions: Question[];
+  shuffleOptions: boolean; showLeaderboard: boolean; showAnswerReview: boolean; questions: Question[]; settings?: ExpansionSettings;
 };
 export type Quiz = { id: string; code: string | null; status: Status; archivedAt: string | null; draft: Draft | null; published: VersionSummary | null };
 export type Page<T> = { content: T[]; pageNumber: number; pageSize: number; totalElements: number; totalPages: number; last: boolean };

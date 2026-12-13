@@ -9,8 +9,13 @@ import { useAuth } from '../lib/auth';
 import { displayDate, quizPath, reposition, statusLabel } from '../lib/teacher';
 import type { Quiz, QuestionInput, VersionSummary } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
+import { BankPicker } from '../v2/QuestionBank';
+import { ExpansionSettingsForm } from '../v2/ExpansionSettingsForm';
+import { TypedQuestionForm } from '../v2/TypedQuestionForm';
+import { questionTypes } from '../v2/model';
+import type { TypedQuestion } from '../v2/model';
 
-type EditState = { id?: string };
+type EditState = { id?: string; typed?: boolean };
 
 export function TeacherEditor() {
   const id = useParams().id ?? '';
@@ -51,7 +56,7 @@ function Editor({ id }: { id: string }) {
     }
   }
 
-  async function saveQuestion(input: QuestionInput) {
+  async function saveQuestion(input: QuestionInput | (TypedQuestion & { revision: number })) {
     const questionId = editing?.id;
     await perform(async () => {
       await call(path + '/draft/questions' + (questionId ? '/' + questionId : ''),
@@ -115,11 +120,22 @@ function Editor({ id }: { id: string }) {
       <DraftSettings key={draft.revision} draft={draft} busy={busy} onSave={input => perform(async () => {
         await call(path + '/draft', jsonRequest('PATCH', input));
       }, 'Parametrlər saxlanıldı.')} />
+      <ExpansionSettingsForm key={'expansion-' + draft.revision} draft={draft} busy={busy} onSave={settings => perform(async () => {
+        await call(path + '/draft', jsonRequest('PATCH', settings));
+      }, 'Giriş ayarları saxlanıldı.')} />
+      <details className="panel"><summary>Bankdan əlavə et</summary><BankPicker busy={busy} onCopy={ids => perform(async () => {
+        await call(path + '/draft/questions/from-bank', jsonRequest('POST', { revision: draft.revision, questionIds: ids }));
+      }, 'Suallar bankdan köçürüldü.')} /></details>
       <section className="panel form-stack">
         <div className="section-heading"><h2>Suallar ({draft.questions.length})</h2>
-          <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({})}>+ Sual əlavə et</button></div>
+          <div className="actions">
+            <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({})}>+ Sual əlavə et</button>
+            <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({ typed: true })}>Yeni tipli sual</button>
+          </div></div>
         {draft.questions.length === 0 && <p className="muted">Dərc etmək üçün ən azı bir sual əlavə edin.</p>}
-        {editing && !editing.id && <QuestionForm key="new" revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />}
+        {editing && !editing.id && (editing.typed
+          ? <TypedQuestionForm key="new-typed" busy={busy} onSave={value => saveQuestion({ ...value, revision: draft.revision })} onCancel={() => setEditing(null)} />
+          : <QuestionForm key="new" revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />)}
         <ol className="questions-list">
           {draft.questions.map((question, index) => <li key={question.id} className="question-row">
             <div className="section-heading">
@@ -137,8 +153,10 @@ function Editor({ id }: { id: string }) {
               </div>
             </div>
             {editing?.id === question.id
-              ? <QuestionForm key={question.id} question={question} revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />
-              : <ul className="draft-choices">{question.options.map(option => <li key={option.id}>
+              ? question.typed
+                ? <TypedQuestionForm key={question.id} initial={question.typed} busy={busy} onSave={value => saveQuestion({ ...value, revision: draft.revision })} onCancel={() => setEditing(null)} />
+                : <QuestionForm key={question.id} question={question} revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />
+              : question.typed ? <p className="muted">{questionTypes[question.typed.type]} · {question.typed.points} xal</p> : <ul className="draft-choices">{question.options.map(option => <li key={option.id}>
                   {option.text}{option.correct && <span className="badge published">Düzgün</span>}
                 </li>)}</ul>}
           </li>)}

@@ -1,4 +1,4 @@
-import type { CatalogQuiz, Profile, Progress, RankRow } from './model';
+import type { Bank, BankQuestion, CatalogQuiz, Profile, Progress, RankRow, TypedQuestion } from './model';
 
 const sampleTime = '2026-12-12T10:00:00Z';
 const quizzes: CatalogQuiz[] = [
@@ -22,6 +22,7 @@ type Attempt = { id: string; code: string; owner: string | null; token: string; 
 type State = {
   account: Account | null; users: Record<string, Account>; profiles: Record<string, Profile>;
   bookmarks: Record<string, string[]>; attempts: Attempt[];
+  banks?: (Bank & { owner: string; questions: BankQuestion[] })[];
 };
 const key = 'quizhub.mock.v2';
 const testEmail = 'student@quizhub.test';
@@ -29,7 +30,7 @@ const testEmail = 'student@quizhub.test';
 function load(): State {
   const saved = sessionStorage.getItem(key);
   if (saved) return JSON.parse(saved) as State;
-  return { account: null, users: { [testEmail]: { id: 'fixture-student', name: 'Sınaq tələbəsi', email: testEmail, role: 'STUDENT' } },
+  return { account: null, users: { [testEmail]: { id: 'fixture-student', name: 'Sınaq tələbəsi', email: testEmail, role: 'STUDENT' }, 'teacher@quizhub.test': { id: 'fixture-teacher', name: 'Sınaq müəllimi', email: 'teacher@quizhub.test', role: 'TEACHER' } },
     profiles: {}, bookmarks: {}, attempts: [] };
 }
 
@@ -109,6 +110,44 @@ export function mockRequest(path: string, init: RequestInit): Response {
   const accountId = state.account?.id ?? '';
   const profile = state.profiles[accountId] ?? { alias: 'SınaqLəqəbi', leaderboardOptIn: false, dailyGoalType: 'QUIZZES', dailyGoalValue: 1 };
 
+  if (route.startsWith('/question-banks')) {
+    if (!ownsSession || state.account?.role !== 'TEACHER') return failure(403, 'ACCESS_DENIED');
+    state.banks ??= [];
+    const [id, part, questionId] = route.split('/').slice(2);
+    const mine = state.banks.filter(bank => bank.owner === accountId);
+    if (!id && method === 'GET') return success(page(mine.map(({ owner: _owner, questions: _questions, ...bank }) => bank), url));
+    if (!id && method === 'POST') {
+      const item = { id: crypto.randomUUID(), name: String(data.name), description: String(data.description), revision: 0, archived: false };
+      state.banks.push({ ...item, owner: accountId, questions: [] });
+      checkpoint(); return success(item, 201);
+    }
+    const item = mine.find(bank => bank.id === id);
+    if (!item) return failure(404, 'NOT_FOUND');
+    if (!part) {
+      const { owner: _owner, questions: _questions, ...bank } = item;
+      return success(bank);
+    }
+    if (part === 'questions') {
+      if (method === 'GET') return success(page(item.questions.filter(row =>
+        (!url.searchParams.get('q') || row.question.text.toLowerCase().includes(url.searchParams.get('q')!.toLowerCase()))
+        && (!url.searchParams.get('type') || row.question.type === url.searchParams.get('type'))), url));
+      if (method === 'POST' && !questionId) {
+        const row = { id: crypto.randomUUID(), revision: 0, question: data as TypedQuestion };
+        item.questions.push(row); checkpoint(); return success(row, 201);
+      }
+      const row = item.questions.find(value => value.id === questionId);
+      if (!row) return failure(404, 'NOT_FOUND');
+      if (method === 'PUT') {
+        if (row.revision !== data.revision) return failure(409, 'STALE_REVISION');
+        row.question = data.question as TypedQuestion; row.revision++; checkpoint(); return success(row);
+      }
+      if (method === 'DELETE') {
+        if (row.revision !== Number(url.searchParams.get('revision'))) return failure(409, 'STALE_REVISION');
+        item.questions = item.questions.filter(value => value !== row);
+        checkpoint(); return success(null, 204);
+      }
+    }
+  }
   if (route === '/discover/categories') return success([...new Set(quizzes.map(item => item.category))]);
   if (route === '/discover/quizzes') {
     const search = url.searchParams.get('q')?.toLocaleLowerCase('az') ?? '';

@@ -6,6 +6,7 @@ import type { Role } from './lib/auth';
 import { Discover, DiscoverDetail } from './v2/Discover';
 import { Achievements, Bookmarks, LearnerDashboard, LearnerHistory, LearnerProgress, LearnerResult, LearnerSettings } from './v2/Learner';
 import { Leaderboard } from './v2/Leaderboard';
+import { BankDetail, QuestionBanks } from './v2/QuestionBank';
 import { Feedback, Loading } from './components/Feedback';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
@@ -103,6 +104,8 @@ export function App() {
       <Route path="result/:id" element={<GuestResult />} />
       <Route element={<RoleGuard role="TEACHER" />}>
         <Route path="teacher" element={<TeacherDashboard />} />
+        <Route path="teacher/question-bank" element={<QuestionBanks />} />
+        <Route path="teacher/question-bank/:id" element={<BankDetail />} />
         <Route path="teacher/quizzes/:id/edit" element={<TeacherEditor />} />
         <Route path="teacher/quizzes/:id/preview" element={<TeacherPreview />} />
         <Route path="teacher/quizzes/:id/results" element={<TeacherResults />} />

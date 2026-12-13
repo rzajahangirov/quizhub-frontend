@@ -1,4 +1,5 @@
 import { parseQuizCode } from './api';
+import type { PlayerFields, TypedAnswer } from '../v2/model';
 
 export type Preview = {
   title: string;
@@ -11,8 +12,8 @@ export type Preview = {
 };
 
 export type Choice = { id: string; text: string };
-export type PlayerQuestion = { id: string; text: string; position: number; options: Choice[]; selectedOptionId: string | null };
-export type QuizSnapshot = { title: string; category: string; totalQuestions: number; showLeaderboard: boolean };
+export type PlayerQuestion = PlayerFields & { id: string; text: string; position: number; options: Choice[]; selectedOptionId: string | null };
+export type QuizSnapshot = { title: string; category: string; totalQuestions: number; showLeaderboard: boolean; integrityEnabled?: boolean; flagsEnabled?: boolean };
 export type Started = { attemptId: string; attemptToken: string; quiz: QuizSnapshot };
 export type Progress = {
   status: 'IN_PROGRESS' | 'SUBMITTED' | 'TIMED_OUT' | 'ABANDONED';
@@ -89,8 +90,12 @@ export function parsePlayerName(input: string): string | null {
   return name.length >= 2 && name.length <= 100 ? name : null;
 }
 
-export function firstUnanswered(questions: { selectedOptionId: string | null }[]) {
-  const index = questions.findIndex(question => question.selectedOptionId === null);
+export function hasAnswer(question: { selectedOptionId: string | null; answer?: TypedAnswer | null }) {
+  return question.selectedOptionId !== null || Boolean(question.answer);
+}
+
+export function firstUnanswered(questions: { selectedOptionId: string | null; answer?: TypedAnswer | null }[]) {
+  const index = questions.findIndex(question => !hasAnswer(question));
   return index < 0 ? Math.max(0, questions.length - 1) : index;
 }
 

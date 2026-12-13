@@ -48,6 +48,7 @@ export function TeacherDashboard() {
   }
 
   return <main className="content form-stack">
+    <nav className="actions" aria-label="Müəllim bölmələri"><Link to="/teacher/question-bank">Sual bankı</Link></nav>
     <header className="section-heading">
       <div><p className="eyebrow">Müəllim paneli</p><h1>Viktorinalarım</h1><p className="muted">Salam, {teacher?.name}.</p></div>
       <button className="button primary" onClick={() => { setNewQuiz(value => !value); setError(''); }}>
