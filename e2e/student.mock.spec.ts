@@ -35,6 +35,6 @@ test('global fixture renders server order and metric sample hint', async ({ page
   await page.goto('/leaderboard');
   const rows = page.getByRole('table').getByRole('row');
   await expect(rows.nth(1)).toContainText('MaviUlduz');
-  await page.getByLabel('Metrik').selectOption('BEST_ACCURACY');
+  await page.getByRole('radiogroup', { name: 'Metrik' }).getByRole('radio', { name: 'Dəqiqlik' }).click();
   await expect(page.getByText('Minimum 3 viktorina və 20 cavab.')).toBeVisible();
 });

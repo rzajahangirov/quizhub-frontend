@@ -7,6 +7,8 @@ import { useQuery } from '../lib/useQuery';
 import { displayDate } from '../lib/teacher';
 import { Feedback, Loading } from '../components/Feedback';
 import { AnswerReview } from '../v2/AnswerReview';
+import { Confetti } from '../components/Confetti';
+import { ResultSummary } from '../v2/Learner';
 import { MissingAttempt } from './PlayerPage';
 
 export function GuestResult() {
@@ -31,30 +33,23 @@ function AttemptResult({ id, session }: { id: string; session: GuestSession }) {
     </div>
   </section>;
 
+  const celebrate = result.gradingStatus !== 'PENDING' && result.percent !== null && result.percent >= 50;
   return <div className="form-stack">
-    <section className="panel form-stack">
+    <ResultSummary result={result}>
+      {celebrate && <Confetti />}
       <p className="eyebrow">Viktorina tamamlandı</p>
       <h1>Nəticəniz</h1>
       {result.status === 'TIMED_OUT' && <Feedback variant="info">Vaxt bitdi. Saxlanılmış cavablar hesablandı.</Feedback>}
-      {result.gradingStatus === 'PENDING' || result.percent === null
-        ? <Feedback variant="info">Müəllimin qiymətləndirməsi gözlənilir.</Feedback>
-        : <p className="result-score"><strong>{result.earnedPoints ?? result.score} / {result.maxPoints ?? result.totalQuestions}</strong>
-          <span>{result.percent.toLocaleString('az-AZ', { maximumFractionDigits: 2 })}%</span></p>}
-      {result.reviewReleaseAt && !result.review && <p>Cavab icmalı {displayDate(result.reviewReleaseAt)} tarixində açılır.</p>}
-      {result.passed != null && <p>{result.passed ? 'Keçid həddi ödənildi.' : 'Keçid həddi ödənilmədi.'}</p>}
-      <dl className="result-breakdown">
-        <div><dt>Düzgün</dt><dd>{result.correctCount}</dd></div>
-        <div><dt>Səhv</dt><dd>{result.incorrectCount}</dd></div>
-        {Boolean(result.partialCount) && <div><dt>Qismən düzgün</dt><dd>{result.partialCount}</dd></div>}
-        <div><dt>Cavabsız</dt><dd>{result.unansweredCount}</dd></div>
-        {result.durationSec !== null && <div><dt>Müddət</dt><dd>{formatClock(result.durationSec)}</dd></div>}
-      </dl>
+    </ResultSummary>
+    <div className="split">
       <div className="actions">
         {session.assignmentId ? <Link to={'/student/assignments/' + session.assignmentId} className="button primary">Tapşırığa qayıt</Link>
           : <Link to={'/play/' + session.code} className="button primary">Yenidən oyna</Link>}
         <Link to="/" className="button">Ana səhifə</Link>
       </div>
-    </section>
+      {result.durationSec !== null && <p className="muted">Müddət: {formatClock(result.durationSec)}</p>}
+    </div>
+    {result.reviewReleaseAt && !result.review && <Feedback variant="info">Cavab icmalı {displayDate(result.reviewReleaseAt)} tarixində açılır.</Feedback>}
     {result.review && <AnswerReview rows={result.review} />}
     {session.leaderboardEnabled && <GuestLeaderboard code={session.code} />}
   </div>;
@@ -67,11 +62,11 @@ function GuestLeaderboard({ code }: { code: string }) {
   if (!data?.length) return null;
   return <section className="panel form-stack">
     <h2>Lider cədvəli</h2>
-    <table className="guest-leaderboard">
+    <div className="table-wrap"><table className="guest-leaderboard">
       <thead><tr><th scope="col">Sıra</th><th scope="col">İştirakçı</th><th scope="col">Xal</th></tr></thead>
       <tbody>{data.map(entry => <tr key={entry.rank}>
         <td>{entry.rank}</td><td>{entry.playerName}</td><td>{entry.earnedPoints ?? entry.score} / {entry.maxPoints ?? entry.totalQuestions}</td>
       </tr>)}</tbody>
-    </table>
+    </table></div>
   </section>;
 }

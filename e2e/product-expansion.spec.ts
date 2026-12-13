@@ -194,7 +194,7 @@ test('student assignment flows through pending essay, owner grading and the grad
     }
     await student.goto(resultUrl);
     await expect(student.getByRole('heading', { name: 'Nəticəniz' })).toBeVisible();
-    await expect(student.locator('.result-score')).toContainText('75');
+    await expect(student.getByText('75%', { exact: true })).toBeVisible();
     await expect(student.getByText('Strong evidence')).toBeVisible();
     await student.goto('/notifications');
     await student.getByRole('link', { name: 'Cəhdinizin qiyməti hazırdır.' }).click();
@@ -205,7 +205,8 @@ test('student assignment flows through pending essay, owner grading and the grad
     await student.getByRole('combobox', { name: 'Tapşırıq', exact: true }).selectOption(assignment.id);
     const filtered = student.getByRole('listitem').filter({ hasText: quiz.title });
     await expect(filtered).toHaveCount(1);
-    await expect(filtered.getByRole('link', { name: /75/ })).toBeVisible();
+    await expect(filtered.getByText('75%', { exact: true })).toBeVisible();
+    await expect(filtered.getByRole('link', { name: 'Nəticə və cavablar' })).toBeVisible();
     const liveQuiz = await makeQuiz(page, teacherToken, 'Invitation browser', [{ text: 'Choose Baku', options: choices }]);
     const session = await api<{ id: string; pin: string }>(page, teacherToken, 'POST', '/live/sessions',
       { quizVersionId: liveQuiz.versionId, maxParticipants: 2, roundTimeSec: 60, reviewEnabled: true });

@@ -76,6 +76,16 @@ function Player({ id, token, progress, sampledAt, reload }: {
   const [elapsed, setElapsed] = useState(0);
   const remaining = secondsRemaining(progress.expiresAt, progress.serverTime, elapsed);
   const question = questions[index];
+  // The snapshot carries no time limit, so the bar measures against the time first seen for this attempt in this tab.
+  const [timerTotal] = useState(() => {
+    const initial = secondsRemaining(progress.expiresAt, progress.serverTime, 0);
+    if (initial === null) return null;
+    const key = 'quizhub.timerTotal.' + id;
+    const stored = Number(sessionStorage.getItem(key));
+    if (stored > 0) return stored;
+    sessionStorage.setItem(key, String(initial));
+    return initial;
+  });
   const allowsBlank = Boolean(progress.quiz.flagsEnabled) || questions.some(item => Boolean(item.type));
 
   useEffect(() => {
@@ -196,15 +206,19 @@ function Player({ id, token, progress, sampledAt, reload }: {
   const typed = question.type && question.type !== 'SINGLE_CHOICE' && question.type !== 'TRUE_FALSE';
   const disabled = pending !== null || confirmAbandon || remaining === 0;
 
-  return <section className="panel form-stack player-panel">
-    <div className="section-heading">
-      <div><p className="eyebrow">{progress.quiz.category}</p><h1>{progress.quiz.title}</h1></div>
-      {remaining !== null && <span className="game-timer" role="timer" aria-label="Qalan vaxt">{formatClock(remaining)}</span>}
+  const timeRatio = remaining === null || !timerTotal ? null : Math.max(0, Math.min(1, remaining / timerTotal));
+
+  return <section className="player-panel">
+    <div className="player-top">
+      <div className="section-heading">
+        <div><p className="eyebrow">{progress.quiz.category}</p><h1>{progress.quiz.title}</h1></div>
+        {remaining !== null && <span className="game-timer" role="timer" aria-label="Qalan vaxt">{formatClock(remaining)}</span>}
+      </div>
+      {timeRatio !== null && <div className={'timer-bar' + (timeRatio <= .2 ? ' low' : '')} aria-hidden="true"><span style={{ width: timeRatio * 100 + '%' }} /></div>}
+      <div className="player-progress"><span>Sual {index + 1} / {questions.length}</span><span>{answered} / {progress.totalQuestions} cavab saxlanılıb</span></div>
+      <progress aria-label="Saxlanılmış cavablar" value={answered} max={progress.totalQuestions} />
     </div>
-    <p className="muted">{answered} / {progress.totalQuestions} cavab saxlanılıb</p>
-    <progress aria-label="Saxlanılmış cavablar" value={answered} max={progress.totalQuestions} />
-    <p className="eyebrow">Sual {index + 1} / {questions.length}</p>
-    <h2 id="player-question" ref={heading} tabIndex={-1}>{question.text}</h2>
+    <div className="question-card"><h2 id="player-question" ref={heading} tabIndex={-1}>{question.text}</h2></div>
     {question.mediaId && <QuestionImage id={question.mediaId} token={token} />}
     {typed ? <TypedAnswerInput key={question.id} question={question} disabled={disabled || Boolean(question.feedback)} onSave={value => void save(value)} onTextDirty={setTextDirty} />
       : <AnswerChoices questionId={question.id} options={question.options} selected={pendingOption ?? (question.answer && 'optionId' in question.answer ? question.answer.optionId : question.selectedOptionId)}
