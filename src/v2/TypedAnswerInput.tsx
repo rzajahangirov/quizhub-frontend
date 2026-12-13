@@ -3,13 +3,14 @@ import type { FormEvent } from 'react';
 import type { PlayerQuestion } from '../lib/guest';
 import type { TypedAnswer } from './model';
 
-export function TypedAnswerInput({ question, disabled, onSave }: {
-  question: PlayerQuestion; disabled: boolean; onSave: (answer: TypedAnswer) => void;
+export function TypedAnswerInput({ question, disabled, onSave, saveOnBlur = true }: {
+  question: PlayerQuestion; disabled: boolean; onSave: (answer: TypedAnswer) => void; saveOnBlur?: boolean;
 }) {
   const selected = question.answer;
   const [values, setValues] = useState(selected?.type === 'MULTIPLE_CHOICE' ? selected.optionIds : []);
   const [match, setMatch] = useState(selected?.type === 'MATCHING' ? selected.pairs : {});
-  const [value, setValue] = useState(selected && 'text' in selected ? selected.text : selected?.type === 'NUMERIC' ? String(selected.value) : '');
+  const savedText = selected?.type === 'SHORT_ANSWER' || selected?.type === 'ESSAY' ? selected.text : '';
+  const [value, setValue] = useState(selected?.type === 'NUMERIC' ? String(selected.value) : savedText);
   const submitted = useRef('');
   const type = question.type;
   if (!type) return null;
@@ -41,7 +42,7 @@ export function TypedAnswerInput({ question, disabled, onSave }: {
         required maxLength={type === 'ESSAY' ? 10000 : 500} value={value} onChange={event => setValue(event.target.value)}
         onBlur={() => {
           const text = value.trim();
-          if (!disabled && text && text !== submitted.current && text !== (selected && 'text' in selected ? selected.text : '')) {
+          if (saveOnBlur && !disabled && text && text !== submitted.current && text !== savedText) {
             submitted.current = text;
             onSave({ type, text });
           }

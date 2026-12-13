@@ -37,7 +37,7 @@ export function ExpansionSettingsForm({ draft, busy, onSave }: {
       difficulty: text('difficulty') as ExpansionSettings['difficulty'], language: text('language'),
       availableFrom, availableUntil, reviewPolicy, closePolicy: text('closePolicy') as ExpansionSettings['closePolicy'],
       passingPercent: number('passingPercent'), attemptLimit: number('attemptLimit'), poolSize: number('poolSize'),
-      rankedEnabled: fields.has('rankedEnabled'), integrityEnabled: fields.has('integrityEnabled'), ratingsEnabled: fields.has('ratingsEnabled'), tags,
+      rankedEnabled: fields.has('rankedEnabled'), practiceFeedback: fields.get('mode') === 'PRACTICE' && fields.has('practiceFeedback'), integrityEnabled: fields.has('integrityEnabled'), ratingsEnabled: fields.has('ratingsEnabled'), tags,
       ...(fields.has('clearPassword') ? { accessPassword: null } : text('accessPassword') ? { accessPassword: text('accessPassword') } : {}),
     });
   }
@@ -62,6 +62,7 @@ export function ExpansionSettingsForm({ draft, busy, onSave }: {
     <label>Etiketlər (vergüllə ayırın)<input name="tags" maxLength={310} defaultValue={settings.tags.join(', ')} /></label>
     {settings.passwordRequired && <label><input type="checkbox" name="clearPassword" /> Giriş parolunu sil</label>}
     <label><input type="checkbox" name="rankedEnabled" defaultChecked={settings.rankedEnabled} /> Qlobal sıralamaya namizəd et</label>
+    <label><input type="checkbox" name="practiceFeedback" defaultChecked={settings.practiceFeedback} /> Dərhal icmal aktiv olan məşqdə cavabdan sonra rəy göstər və cavabı kilidlə</label>
     <label><input type="checkbox" name="ratingsEnabled" defaultChecked={settings.ratingsEnabled} /> Tamamlanmış cəhddən sonra qiymətləndirməyə icazə ver</label>
     <label><input type="checkbox" name="integrityEnabled" defaultChecked={settings.integrityEnabled} /> Oyun zamanı məlumatlandırıcı hadisələri qeyd et</label>
     {error && <Feedback>{error}</Feedback>}

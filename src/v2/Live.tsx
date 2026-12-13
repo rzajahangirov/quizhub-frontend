@@ -21,6 +21,9 @@ type Snapshot = {
   roundId: string | null; question: PlayerQuestion | null; participantCount: number; answered?: boolean; answerCount?: number;
   roster?: { id: string; displayName: string }[];
   podium?: { displayName: string; points: number }[];
+  lastRound?: boolean;
+  correctOptionIds?: string[] | null;
+  ownCorrect?: boolean | null;
 };
 type Participant = { sessionId: string; participantId: string; participantToken: string };
 const states: Record<State, string> = { LOBBY: 'Gözləmə otağı', QUESTION_OPEN: 'Sual açıqdır', QUESTION_CLOSED: 'Sual bağlanıb',
@@ -168,8 +171,8 @@ export function LiveHost() {
         {snapshot.state === 'QUESTION_OPEN' && <button className="button" disabled={busy} onClick={() => void command('rounds/' + snapshot.roundId + '/close')}>Turu bağla</button>}
         {snapshot.state === 'QUESTION_CLOSED' && <button className="button" disabled={busy} onClick={() => void command('rounds/' + snapshot.roundId + '/reveal')}>Nəticəni göstər</button>}
         {snapshot.state === 'ROUND_REVEALED' && <>
-          <button className="button primary" disabled={busy} onClick={() => void command('next')}>Növbəti tur</button>
-          <button className="button" disabled={busy} onClick={() => void command('finish')}>Yekunlaşdır</button>
+          {snapshot.lastRound !== true && <button className="button primary" disabled={busy} onClick={() => void command('next')}>Növbəti tur</button>}
+          {snapshot.lastRound !== false && <button className="button" disabled={busy} onClick={() => void command('finish')}>Yekunlaşdır</button>}
         </>}
         {!['FINISHED', 'CANCELLED'].includes(snapshot.state) && <button className="button danger" disabled={busy} onClick={() => {
           if (window.confirm('Sessiyanı ləğv etmək istəyirsiniz?')) void command('cancel');
@@ -185,6 +188,8 @@ export function LiveEntry() {
   return <LiveJoin key={pin} pin={pin} />;
 }
 function LiveJoin({ pin }: { pin: string }) {
+  const { account, call } = useAuth();
+  const student = account?.role === 'STUDENT';
   const key = 'quizhub.live.' + pin;
   const [participant, setParticipant] = useState<Participant | null>(() => {
     try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as Participant | null; } catch { return null; }
@@ -198,7 +203,9 @@ function LiveJoin({ pin }: { pin: string }) {
   async function join(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const joined = await request<Participant>('/live/join/' + encodeURIComponent(pin), jsonRequest('POST', { displayName: name.trim() }));
+      const path = '/live/join/' + encodeURIComponent(pin);
+      const joined = student ? await call<Participant>(path, jsonRequest('POST', { displayName: 'Tələbə' }))
+        : await request<Participant>(path, jsonRequest('POST', { displayName: name.trim() }));
       sessionStorage.setItem(key, JSON.stringify(joined));
       setParticipant(joined);
     } catch (failure) { setError(describeError(failure)); }
@@ -207,7 +214,8 @@ function LiveJoin({ pin }: { pin: string }) {
   if (!/^\d{6,8}$/.test(pin)) return <main className="content"><Feedback>PIN etibarsızdır.</Feedback></main>;
   if (participant) return <LivePlayer participant={participant} />;
   return <main className="content game-content"><QueryPanel query={preview}>{data => <form className="panel form-stack" onSubmit={event => void join(event)}>
-    <h1>{data.title}</h1><p>{states[data.state]}</p><label>İştirakçı adı<input value={name} minLength={2} maxLength={100} required onChange={event => setName(event.target.value)} /></label>
+    <h1>{data.title}</h1><p>{states[data.state]}</p>
+    {student ? <p>Tələbə hesabı ilə qoşulursunuz.</p> : <label>İştirakçı adı<input value={name} minLength={2} maxLength={100} required onChange={event => setName(event.target.value)} /></label>}
     {error && <Feedback>{error}</Feedback>}
     <button className="button primary" disabled={busy || data.state !== 'LOBBY'}>Qoşul</button>
   </form>}</QueryPanel></main>;
@@ -243,8 +251,12 @@ function LivePlayer({ participant }: { participant: Participant }) {
           : !snapshot.question.type || snapshot.question.type === 'SINGLE_CHOICE' || snapshot.question.type === 'TRUE_FALSE'
             ? <AnswerChoices questionId={snapshot.question.id} options={snapshot.question.options} selected={null} disabled={busy}
               onSelect={optionId => void submit({ type: snapshot.question?.type === 'TRUE_FALSE' ? 'TRUE_FALSE' : 'SINGLE_CHOICE', optionId })} />
-            : <TypedAnswerInput key={snapshot.roundId} question={snapshot.question} disabled={busy} onSave={value => void submit(value)} />}
+            : <TypedAnswerInput key={snapshot.roundId} question={snapshot.question} disabled={busy} saveOnBlur={false} onSave={value => void submit(value)} />}
       </>}
+      {snapshot.state === 'ROUND_REVEALED' && snapshot.ownCorrect != null && <p>{snapshot.ownCorrect ? 'Düzgün cavab' : 'Səhv cavab'}</p>}
+      {snapshot.state === 'ROUND_REVEALED' && snapshot.correctOptionIds && snapshot.question && <ul>
+        {snapshot.question.options.filter(option => snapshot.correctOptionIds?.includes(option.id)).map(option => <li key={option.id}>{option.text}</li>)}
+      </ul>}
       <Podium snapshot={snapshot} />
     </>}
   </main>;

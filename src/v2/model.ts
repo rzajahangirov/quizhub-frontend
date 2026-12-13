@@ -69,8 +69,10 @@ export type TypedAnswer =
   | { type: 'SHORT_ANSWER' | 'ESSAY'; text: string }
   | { type: 'NUMERIC'; value: number }
   | { type: 'MATCHING'; pairs: Record<string, string> };
+export type PracticeFeedback = { correct: boolean; explanation: string | null };
 export type PlayerFields = {
-  type?: QuestionType; points?: number; unit?: string; answer?: TypedAnswer | null; flagged?: boolean;
+  type?: QuestionType; points?: number; unit?: string; answer?: TypedAnswer | null; flagged?: boolean; mediaId?: string | null;
+  feedback?: PracticeFeedback | null;
   left?: { id: string; text: string }[]; right?: { id: string; text: string }[];
 };
 
@@ -78,7 +80,7 @@ export type ExpansionSettings = {
   visibility: Visibility; mode: Mode; difficulty: Difficulty; language: string; rankedEnabled: boolean;
   availableFrom: string | null; availableUntil: string | null; reviewPolicy: ReviewPolicy; closePolicy: 'SOFT' | 'HARD';
   passingPercent: number | null; attemptLimit: number | null; poolSize: number | null;
-  integrityEnabled: boolean; ratingsEnabled: boolean; tags: string[]; passwordRequired?: boolean;
+  integrityEnabled: boolean; ratingsEnabled: boolean; practiceFeedback?: boolean; tags: string[]; passwordRequired?: boolean;
 };
 export const defaultSettings: ExpansionSettings = {
   visibility: 'UNLISTED', mode: 'ASSESSMENT', difficulty: 'MEDIUM', language: 'AZ', rankedEnabled: false,

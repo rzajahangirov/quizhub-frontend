@@ -68,6 +68,7 @@ function JoinQuiz({ code }: { code: string }) {
         : <label>İştirakçı adı<input value={name} onChange={event => setName(event.target.value)} maxLength={100} required autoComplete="nickname" /></label>}
       {quiz.passwordRequired && <label>Viktorina parolu<input type="password" maxLength={72} value={password}
         onChange={event => setPassword(event.target.value)} required /></label>}
+      {quiz.integrityEnabled && <p className="muted">Bu viktorina tabın gizlənməsi, tam ekrandan çıxış və yenidən qoşulma hadisələrini qeyd edə bilər. Bu qeydlər bala təsir etmir.</p>}
       {quiz.showLeaderboard && <p className="muted">Adınız və xalınız açıq lider cədvəlində görünə bilər.</p>}
       {error && <Feedback>{error}</Feedback>}
       <button className="button primary" disabled={joining}>{joining ? 'Başlayır…' : 'Viktorinaya başla'}</button>

@@ -6,6 +6,7 @@ import type { GuestSession, Progress, Saved } from '../lib/guest';
 import { useQuery } from '../lib/useQuery';
 import { AnswerChoices } from '../components/AnswerChoices';
 import { Feedback, Loading } from '../components/Feedback';
+import { QuestionImage } from '../v2/QuestionImage';
 import { TypedAnswerInput } from '../v2/TypedAnswerInput';
 import type { TypedAnswer } from '../v2/model';
 
@@ -73,6 +74,7 @@ function Player({ id, token, progress, sampledAt, reload }: {
   const [elapsed, setElapsed] = useState(0);
   const remaining = secondsRemaining(progress.expiresAt, progress.serverTime, elapsed);
   const question = questions[index];
+  const allowsBlank = Boolean(progress.quiz.flagsEnabled) || questions.some(item => Boolean(item.type));
 
   useEffect(() => {
     if (progress.expiresAt === null) return;
@@ -90,7 +92,7 @@ function Player({ id, token, progress, sampledAt, reload }: {
 
   async function save(input: SavedAnswer) {
     const optionId = 'optionId' in input ? input.optionId : null;
-    if (pending || remaining === 0 || (optionId && optionId === question.selectedOptionId)) return;
+    if (question.feedback || pending || remaining === 0 || (optionId && optionId === question.selectedOptionId)) return;
     setPending('save');
     setPendingOption(optionId);
     setError('');
@@ -100,7 +102,7 @@ function Player({ id, token, progress, sampledAt, reload }: {
       const answer = await request<Saved>(path + '/answers/' + question.id, jsonRequest('PUT', input), token);
       if (!answer.saved) throw new ApiError(409);
       setAnswered(answer.answeredCount);
-      setQuestions(current => current.map(item => item.id === question.id ? { ...item, selectedOptionId: optionId, answer: 'type' in input ? input : undefined } : item));
+      setQuestions(current => current.map(item => item.id === question.id ? { ...item, selectedOptionId: optionId, answer: 'type' in input ? input : undefined, feedback: answer.feedback } : item));
       setSaved(true);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409) {
@@ -147,13 +149,25 @@ function Player({ id, token, progress, sampledAt, reload }: {
 
   useEffect(() => {
     if (!progress.quiz.integrityEnabled) return;
-    const observe = () => {
-      if (document.visibilityState === 'hidden') {
-        void request(path + '/events', jsonRequest('POST', { type: 'VISIBILITY_HIDDEN' }), token).catch(() => undefined);
-      }
+    const report = (type: 'VISIBILITY_HIDDEN' | 'FULLSCREEN_EXIT' | 'RECONNECT') => {
+      void request(path + '/events', jsonRequest('POST', { type }), token).catch(() => undefined);
     };
+    let fullscreen = Boolean(document.fullscreenElement);
+    const observe = () => { if (document.visibilityState === 'hidden') report('VISIBILITY_HIDDEN'); };
+    const changedFullscreen = () => {
+      const active = Boolean(document.fullscreenElement);
+      if (fullscreen && !active) report('FULLSCREEN_EXIT');
+      fullscreen = active;
+    };
+    const reconnect = () => report('RECONNECT');
     document.addEventListener('visibilitychange', observe);
-    return () => document.removeEventListener('visibilitychange', observe);
+    document.addEventListener('fullscreenchange', changedFullscreen);
+    window.addEventListener('online', reconnect);
+    return () => {
+      document.removeEventListener('visibilitychange', observe);
+      document.removeEventListener('fullscreenchange', changedFullscreen);
+      window.removeEventListener('online', reconnect);
+    };
   }, [path, progress.quiz.integrityEnabled, token]);
 
   async function toggleFlag() {
@@ -179,9 +193,13 @@ function Player({ id, token, progress, sampledAt, reload }: {
     <progress aria-label="Saxlanılmış cavablar" value={answered} max={progress.totalQuestions} />
     <p className="eyebrow">Sual {index + 1} / {questions.length}</p>
     <h2 id="player-question" ref={heading} tabIndex={-1}>{question.text}</h2>
-    {typed ? <TypedAnswerInput key={question.id} question={question} disabled={disabled} onSave={value => void save(value)} />
-      : <AnswerChoices questionId={question.id} options={question.options} selected={pendingOption ?? question.selectedOptionId}
-        disabled={disabled} onSelect={optionId => void save(question.type ? { type: question.type as 'SINGLE_CHOICE' | 'TRUE_FALSE', optionId } : { optionId })} />}
+    {question.mediaId && <QuestionImage id={question.mediaId} token={token} />}
+    {typed ? <TypedAnswerInput key={question.id} question={question} disabled={disabled || Boolean(question.feedback)} onSave={value => void save(value)} />
+      : <AnswerChoices questionId={question.id} options={question.options} selected={pendingOption ?? (question.answer && 'optionId' in question.answer ? question.answer.optionId : question.selectedOptionId)}
+        disabled={disabled || Boolean(question.feedback)} onSelect={optionId => void save(question.type ? { type: question.type as 'SINGLE_CHOICE' | 'TRUE_FALSE', optionId } : { optionId })} />}
+    {question.feedback && <Feedback variant={question.feedback.correct ? 'success' : 'info'}>
+      {question.feedback.correct ? 'Düzgün cavab.' : 'Səhv cavab.'}{question.feedback.explanation && ' ' + question.feedback.explanation}
+    </Feedback>}
     {progress.quiz.flagsEnabled && <div className="actions">
       <button className="button" disabled={disabled} aria-pressed={Boolean(question.flagged)} onClick={() => void toggleFlag()}>Yoxlama üçün işarələ</button>
       <nav className="actions" aria-label="Suallar">
@@ -206,8 +224,8 @@ function Player({ id, token, progress, sampledAt, reload }: {
       <div className="actions player-actions">
         <button className="button" disabled={index === 0 || pending !== null || remaining === 0} onClick={() => move(index - 1)}>Əvvəlki sual</button>
         {index < questions.length - 1
-          ? <button className="button primary" disabled={!hasAnswer(question) || disabled} onClick={() => move(index + 1)}>Növbəti sual</button>
-          : <button className="button primary" disabled={answered !== progress.totalQuestions || pending !== null || remaining === 0}
+          ? <button className="button primary" disabled={(!allowsBlank && !hasAnswer(question)) || disabled} onClick={() => move(index + 1)}>Növbəti sual</button>
+          : <button className="button primary" disabled={(!allowsBlank && answered !== progress.totalQuestions) || pending !== null || remaining === 0}
               onClick={() => void finish('submit')}>{pending === 'submit' ? 'Göndərilir…' : 'Nəticəni göstər'}</button>}
       </div>
       <button className="text-button quit-attempt" disabled={pending !== null || remaining === 0} onClick={() => setConfirmAbandon(true)}>Cəhddən çıx</button>

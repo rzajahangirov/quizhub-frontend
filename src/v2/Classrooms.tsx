@@ -241,7 +241,7 @@ export function AssignmentDetail({ teacher = false }: { teacher?: boolean }) {
     try {
       if (action === 'start') {
         const attempt = await call<Started & { code: string }>(path + '/start', { method: 'POST' });
-        writeGuest(attempt.attemptId, { token: attempt.attemptToken, code: attempt.code, leaderboardEnabled: false });
+        writeGuest(attempt.attemptId, { token: attempt.attemptToken, code: attempt.code, leaderboardEnabled: false, assignmentId: id });
         navigate('/attempt/' + attempt.attemptId);
       } else { await call(path + '/' + action, { method: 'POST' }); query.reload(); }
     } catch (failure) { setError(describeError(failure)); }

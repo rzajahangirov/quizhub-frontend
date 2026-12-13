@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Feedback } from '../components/Feedback';
 import { describeError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import type { Result } from '../lib/guest';
+import { AnswerReview } from './AnswerReview';
 import { writeGuest } from '../lib/guest';
 import { displayDate } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
@@ -109,7 +111,6 @@ export function LearnerHistory() {
 export function LearnerResult() {
   const { id } = useParams();
   const { call } = useAuth();
-  type Result = { percent: number | null; earnedPoints?: number | null; maxPoints?: number; score?: number; totalQuestions?: number; correctCount: number; incorrectCount: number; unansweredCount: number; gradingStatus?: string; review?: { questionId: string; text: string; explanation: string | null }[] | null; reviewReleaseAt?: string | null };
   const load = useCallback((signal: AbortSignal) => call<Result>(studentPath + '/attempts/' + encodeURIComponent(id ?? '') + '/result', { signal }), [call, id]);
   const query = useQuery(load);
   return <main className="content form-stack"><h1>Cəhdin nəticəsi</h1><LearnerNav />
@@ -118,7 +119,7 @@ export function LearnerResult() {
         : <p className="result-score">{data.earnedPoints ?? data.score} / {data.maxPoints ?? data.totalQuestions} · {percent(data.percent)}</p>}
       <p>{data.correctCount} düzgün · {data.incorrectCount} səhv · {data.unansweredCount} boş</p>
       {data.reviewReleaseAt && !data.review && <p>Cavab icmalı {displayDate(data.reviewReleaseAt)} tarixində açılır.</p>}
-      {data.review?.map(item => <article key={item.questionId}><h2>{item.text}</h2>{item.explanation && <p>{item.explanation}</p>}</article>)}
+      {data.review && <AnswerReview rows={data.review} />}
     </section>}</QueryPanel>
   </main>;
 }

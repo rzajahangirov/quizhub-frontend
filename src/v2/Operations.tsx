@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Feedback } from '../components/Feedback';
 import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -11,6 +12,28 @@ import { difficulties, questionTypes } from './model';
 import type { Notification, TypedQuestion } from './model';
 import { search } from './service';
 import { Pages, QueryPanel } from './ui';
+import { QuestionImage } from './QuestionImage';
+
+const notificationLabels: Record<string, string> = {
+  ASSIGNMENT_PUBLISHED: 'Yeni sinif tapşırığı dərc edildi.',
+  ASSIGNMENT_DUE_SOON: 'Tapşırığın son tarixi yaxınlaşır.',
+  GRADE_FINALIZED: 'Cəhdinizin qiyməti hazırdır.',
+  ACHIEVEMENT_EARNED: 'Yeni nailiyyət qazandınız.',
+  CLASSROOM_APPROVED: 'Sinif üzvlüyünüz təsdiqləndi.',
+  QUIZ_MODERATION_NOTICE: 'Viktorinanızın açıq kataloq statusu dəyişdi.',
+};
+function notificationPath(item: Notification) {
+  const id = item.resourceId ? encodeURIComponent(item.resourceId) : null;
+  if (item.type === 'ACHIEVEMENT_EARNED') return '/student/achievements';
+  if (!id) return null;
+  switch (item.type) {
+    case 'ASSIGNMENT_PUBLISHED': case 'ASSIGNMENT_DUE_SOON': return '/student/assignments/' + id;
+    case 'GRADE_FINALIZED': return '/student/history/' + id;
+    case 'CLASSROOM_APPROVED': return '/student/classrooms/' + id;
+    case 'QUIZ_MODERATION_NOTICE': return '/teacher/quizzes/' + id + '/edit';
+    default: return null;
+  }
+}
 
 export function Inbox() {
   const { call } = useAuth();
@@ -34,10 +57,14 @@ export function Inbox() {
         <button className="button" disabled={busy || !data.unread} onClick={() => void mark()}>Hamısını oxunmuş et</button>
       </div>
       {!data.page.content.length && <p className="muted">Bildiriş yoxdur.</p>}
-      {data.page.content.map(item => <article className="panel split" key={item.id}>
-        <div><p>{item.message}</p><p className="muted">{displayDate(item.createdAt)}</p></div>
-        {!item.readAt && <button className="button" disabled={busy} onClick={() => void mark(item.id)}>Oxundu</button>}
-      </article>)}
+      {data.page.content.map(item => {
+        const path = notificationPath(item);
+        const label = notificationLabels[item.type] ?? item.message;
+        return <article className="panel split" key={item.id}>
+          <div>{path ? <Link to={path}>{label}</Link> : <p>{label}</p>}<p className="muted">{displayDate(item.createdAt)}</p></div>
+          {!item.readAt && <button className="button" disabled={busy} onClick={() => void mark(item.id)}>Oxundu</button>}
+        </article>;
+      })}
       <Pages page={page} total={data.page.totalPages} onChange={setPage} />
     </>}</QueryPanel>
   </main>;
@@ -94,6 +121,16 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [applied, setApplied] = useState<number[]>([]);
+  const [extraction, setExtraction] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  async function previewFile() {
+    if (!file) return;
+    setBusy(true); setError('');
+    const body = new FormData(); body.set('file', file);
+    try { setExtraction((await call<{ text: string }>('/ai/documents/preview', { method: 'POST', body })).text); }
+    catch (failure) { setError(describeError(failure)); }
+    finally { setBusy(false); }
+  }
   useEffect(() => {
     if (!job || !['PENDING', 'RUNNING'].includes(job.status)) return;
     const controller = new AbortController();
@@ -130,7 +167,11 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
   return <section className="panel form-stack"><h2>AI ilə sual hazırla</h2>
     <QueryPanel query={capabilities}>{data => data.configured ? <form className="form-stack" onSubmit={event => void generate(event)}>
       <label>Mövzu<input name="topic" maxLength={300} /></label>
-      <label>PDF və ya DOCX<input name="file" type="file" accept=".pdf,.docx" /></label>
+      <label>PDF və ya DOCX<input name="file" type="file" accept=".pdf,.docx" onChange={event => {
+        setFile(event.target.files?.[0] ?? null); setExtraction('');
+      }} /></label>
+      {file && <button type="button" className="button align-start" disabled={busy} onClick={() => void previewFile()}>Mətni önizlə</button>}
+      {extraction && <textarea aria-label="Çıxarılan mətn" value={extraction} readOnly rows={8} />}
       <div className="columns-two">
         <label>Sual sayı<input name="count" required type="number" min={1} max={20} defaultValue={3} /></label>
         <label>Dil<select name="language"><option>AZ</option><option>EN</option></select></label>
@@ -158,8 +199,8 @@ export function MediaPicker({ value, onChange }: { value?: string; onChange: (id
   async function upload(file: File | undefined) {
     if (!file) return;
     setError('');
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setError('Maksimum 5 MB PNG, JPEG və ya WebP seçin.'); return;
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Maksimum 5 MB PNG və ya JPEG seçin.'); return;
     }
     setBusy(true);
     const body = new FormData(); body.set('file', file);
@@ -168,8 +209,9 @@ export function MediaPicker({ value, onChange }: { value?: string; onChange: (id
     finally { setBusy(false); }
   }
   return <div className="form-stack">
-    <label>Sual şəkli (PNG, JPEG və ya WebP)<input disabled={busy} type="file" accept="image/png,image/jpeg,image/webp"
+    <label>Sual şəkli (PNG və ya JPEG)<input disabled={busy} type="file" accept="image/png,image/jpeg"
       onChange={event => void upload(event.target.files?.[0])} /></label>
+    {value && <QuestionImage id={value} />}
     {value && <button type="button" className="button align-start" onClick={() => onChange(undefined)}>Şəkil seçimini sil</button>}
     {error && <Feedback>{error}</Feedback>}
   </div>;
