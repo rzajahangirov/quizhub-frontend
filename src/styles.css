@@ -220,3 +220,10 @@ progress { width: 100%; height: .8rem; accent-color: #758b33; }
 .answer-review li + li { border-top: 1px solid var(--line); padding-top: 1rem; }
 .answer-review li > * + * { margin-top: .4rem; }
 .guest-leaderboard { width: 100%; }
+
+.demo-notice { text-align: center; background: var(--accent); color: var(--accent-text); padding: .55rem; }
+.learner-metrics { margin: 0; }
+.learner-metrics dd { margin: 0; }
+.learner-list { list-style: none; margin: 0; padding: 0; }
+.learner-list li { padding-block: .8rem; border-bottom: 1px solid var(--line); }
+.header-inner nav { flex-wrap: wrap; justify-content: flex-end; }

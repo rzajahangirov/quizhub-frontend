@@ -7,6 +7,7 @@ export type Preview = {
   questionCount: number;
   timeLimitSec: number | null;
   showLeaderboard: boolean;
+  passwordRequired?: boolean;
 };
 
 export type Choice = { id: string; text: string };

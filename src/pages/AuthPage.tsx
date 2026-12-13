@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { describeError, jsonRequest, passwordBytes, request } from '../lib/api';
-import { useAuth } from '../lib/auth';
+import { accountHome, useAuth } from '../lib/auth';
 import { Feedback, Loading } from '../components/Feedback';
 
-export function AuthPage({ register = false }: { register?: boolean }) {
+export function AuthPage({ register = false, student = false }: { register?: boolean; student?: boolean }) {
   const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -17,7 +17,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const registered = Boolean((location.state as { registered?: boolean } | null)?.registered);
 
   if (!auth.ready) return <Loading />;
-  if (auth.teacher) return <Navigate to="/teacher" replace />;
+  if (auth.account) return <Navigate to={accountHome(auth.account.role)} replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,11 +30,10 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     setBusy(true);
     try {
       if (register) {
-        await request('/auth/register', jsonRequest('POST', { name: name.trim(), email: email.trim(), password }));
+        await request(student ? '/auth/register/student' : '/auth/register', jsonRequest('POST', { name: name.trim(), email: email.trim(), password }));
         navigate('/login', { replace: true, state: { registered: true } });
       } else {
         await auth.login(email.trim(), password);
-        navigate('/teacher', { replace: true });
       }
     } catch (failure) {
       setError(describeError(failure, register ? { 409: 'Bu e-poçt artıq qeydiyyatdan keçib.' } : {}));
@@ -45,7 +44,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
 
   return <main className="content narrow">
     <section className="panel auth-card" aria-labelledby="auth-title">
-      <p className="eyebrow">Müəllim hesabı</p>
+      <p className="eyebrow">{register ? (student ? 'Tələbə hesabı' : 'Müəllim hesabı') : 'QuizHub hesabı'}</p>
       <h1 id="auth-title">{register ? 'Hesab yaradın' : 'Xoş gəlmisiniz'}</h1>
       {registered && <Feedback variant="success">Hesabınız yaradıldı. İndi daxil ola bilərsiniz.</Feedback>}
       <form className="form-stack" onSubmit={submit}>
@@ -58,6 +57,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       </form>
       <p className="muted auth-switch">{register ? 'Artıq hesabınız var?' : 'İlk dəfə istifadə edirsiniz?'}{' '}
         <Link to={register ? '/login' : '/register'}>{register ? 'Daxil ol' : 'Qeydiyyatdan keç'}</Link>
+        {!register && <> · <Link to="/student/register">Tələbə kimi qeydiyyat</Link></>}
       </p>
     </section>
   </main>;

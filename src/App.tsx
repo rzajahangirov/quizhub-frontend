@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { describeError } from './lib/api';
-import { useAuth } from './lib/auth';
+import { accountHome, useAuth } from './lib/auth';
+import type { Role } from './lib/auth';
+import { Discover, DiscoverDetail } from './v2/Discover';
+import { Achievements, Bookmarks, LearnerDashboard, LearnerHistory, LearnerProgress, LearnerResult, LearnerSettings } from './v2/Learner';
+import { Leaderboard } from './v2/Leaderboard';
 import { Feedback, Loading } from './components/Feedback';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
@@ -14,7 +18,7 @@ import { TeacherPreview } from './pages/TeacherPreview';
 import { TeacherResults } from './pages/TeacherResults';
 
 function Shell() {
-  const { teacher, logout } = useAuth();
+  const { account, logout } = useAuth();
   const navigate = useNavigate();
   const [dark, setDark] = useState(() => localStorage.getItem('quizhub.theme') === 'dark');
   const [error, setError] = useState('');
@@ -44,8 +48,10 @@ function Shell() {
       <div className="header-inner">
         <Link to="/" className="wordmark" aria-label="QuizHub ana səhifə"><span className="brand-mark" aria-hidden="true">Q</span>QuizHub</Link>
         <nav aria-label="Əsas naviqasiya">
-          <Link to="/teacher">Müəllim paneli</Link>
-          {teacher && <button className="text-button" disabled={leaving} onClick={() => void signOut()}>Çıxış</button>}
+          <Link to="/discover">Kəşf et</Link>
+          <Link to="/leaderboard">Sıralama</Link>
+          <Link to={account ? accountHome(account.role) : '/teacher'}>{account?.role === 'STUDENT' ? 'Tələbə paneli' : account?.role === 'SUPER_ADMIN' ? 'İdarəetmə' : 'Müəllim paneli'}</Link>
+          {account && <button className="text-button" disabled={leaving} onClick={() => void signOut()}>Çıxış</button>}
           <button className="theme-toggle" aria-label="Tünd tema" aria-pressed={dark}
             onClick={() => setDark(value => !value)}><span aria-hidden="true">{dark ? '☀' : '☾'}</span></button>
         </nav>
@@ -53,15 +59,18 @@ function Shell() {
     </header>
     <div id="main-content" tabIndex={-1}>
       {error && <div className="content"><Feedback>{error}</Feedback></div>}
+      {import.meta.env.DEV && import.meta.env.VITE_PRODUCT_V2_MOCK === 'true' && <p className="demo-notice">Sınaq rejimi · Nümunə məlumatlar</p>}
       <Outlet />
     </div>
   </>;
 }
 
-function TeacherGuard() {
+function RoleGuard({ role }: { role: Role }) {
   const auth = useAuth();
   if (!auth.ready) return <main className="content"><Loading /></main>;
-  return auth.teacher ? <Outlet /> : <Navigate to="/login" replace />;
+  if (!auth.account) return <Navigate to="/login" replace />;
+  if (auth.account.role !== role) return <main className="content"><Feedback>Bu bölmə üçün icazəniz yoxdur.</Feedback></main>;
+  return <Outlet />;
 }
 
 function MissingPage() {
@@ -76,10 +85,23 @@ export function App() {
       <Route index element={<HomePage />} />
       <Route path="login" element={<AuthPage key="login" />} />
       <Route path="register" element={<AuthPage key="register" register />} />
+      <Route path="student/register" element={<AuthPage key="student-register" register student />} />
+      <Route path="discover" element={<Discover />} />
+      <Route path="discover/:id" element={<DiscoverDetail />} />
+      <Route path="leaderboard" element={<Leaderboard />} />
+      <Route element={<RoleGuard role="STUDENT" />}>
+        <Route path="student" element={<LearnerDashboard />} />
+        <Route path="student/history" element={<LearnerHistory />} />
+        <Route path="student/history/:id" element={<LearnerResult />} />
+        <Route path="student/progress" element={<LearnerProgress />} />
+        <Route path="student/achievements" element={<Achievements />} />
+        <Route path="student/bookmarks" element={<Bookmarks />} />
+        <Route path="student/settings" element={<LearnerSettings />} />
+      </Route>
       <Route path="play/:code" element={<PlayPreview />} />
       <Route path="attempt/:id" element={<PlayerPage />} />
       <Route path="result/:id" element={<GuestResult />} />
-      <Route element={<TeacherGuard />}>
+      <Route element={<RoleGuard role="TEACHER" />}>
         <Route path="teacher" element={<TeacherDashboard />} />
         <Route path="teacher/quizzes/:id/edit" element={<TeacherEditor />} />
         <Route path="teacher/quizzes/:id/preview" element={<TeacherPreview />} />

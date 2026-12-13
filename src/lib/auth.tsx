@@ -2,11 +2,17 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from 'react';
 import { ApiError, jsonRequest, rawRequest, request } from './api';
 
-export type Teacher = { id: string; name: string; email: string; role: 'TEACHER' };
-type Session = { accessToken: string; expiresIn: number; user: Teacher };
+export type Role = 'TEACHER' | 'STUDENT' | 'SUPER_ADMIN';
+export type Account = { id: string; name: string; email: string; role: Role };
+type Session = { accessToken: string; expiresIn: number; user: Account };
+
+export function accountHome(role: Role): string {
+  return { TEACHER: '/teacher', STUDENT: '/student', SUPER_ADMIN: '/admin' }[role];
+}
 type Auth = {
   ready: boolean;
-  teacher: Teacher | null;
+  account: Account | null;
+  teacher: Account | null;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   call<T>(path: string, options?: RequestInit): Promise<T>;
@@ -26,12 +32,12 @@ function rotate(): Promise<Session> {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const session = useRef<Session | null>(null);
-  const [teacher, setTeacher] = useState<Teacher | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [ready, setReady] = useState(false);
 
   const apply = useCallback((value: Session | null) => {
     session.current = value;
-    setTeacher(value?.user ?? null);
+    setAccount(value?.user ?? null);
     if (value) localStorage.setItem(key, '1');
     else localStorage.removeItem(key);
   }, []);
@@ -88,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     apply(null);
   }, [apply]);
 
-  return <AuthContext.Provider value={{ teacher, ready, login, logout, call, download }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ account, teacher: account?.role === 'TEACHER' ? account : null, ready, login, logout, call, download }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): Auth {
