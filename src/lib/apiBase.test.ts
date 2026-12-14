@@ -41,9 +41,11 @@ describe('vercel.json', () => {
     expect(vercel.rewrites.filter(rule => /^https?:/.test(rule.destination))).toEqual([]);
   });
 
-  it('builds without fixtures and keeps production deploys manual', () => {
+  it('builds without fixtures, deploys main to production and keeps the relay branch manual', () => {
     expect(vercel.buildCommand).toContain('VITE_PRODUCT_V2_MOCK=false');
-    expect(vercel.git?.deploymentEnabled?.main).toBe(false);
+    // Pushing main deploys production automatically; the protected-relay branch is only deployed on purpose.
+    expect(vercel.git?.deploymentEnabled?.main).toBe(true);
+    expect(vercel.git?.deploymentEnabled?.['feature/cicd-production-pipeline']).toBe(false);
   });
 });
 

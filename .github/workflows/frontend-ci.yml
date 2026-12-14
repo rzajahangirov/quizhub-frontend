@@ -77,7 +77,7 @@ jobs:
     name: Verify against an isolated real backend
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/feature/cicd-production-pipeline')
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cicd-production-pipeline'))
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 35
