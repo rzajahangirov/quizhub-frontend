@@ -36,6 +36,13 @@ describe('vercel.json', () => {
     for (const path of ['/', '/teacher/quizzes/1/edit', '/live/123456', '/play/ABCD1234', '/apiary']) expect(pattern.test(path), path).toBe(true);
   });
 
+  it('routes every /api/v1 path through the relay function before the SPA fallback', () => {
+    expect(vercel.rewrites[0]).toEqual({ source: '/api/v1/:path*', destination: '/api/quizhub-relay?__quizhub_path=:path*' });
+    expect(vercel.rewrites.at(-1)?.destination).toBe('/index.html');
+    // A [...path] file only matches one segment outside Next.js, so the relay lives at a fixed path.
+    expect(Object.keys(import.meta.glob('/api/**/*.ts'))).toEqual(['/api/quizhub-relay.ts']);
+  });
+
   it('sends no API request straight to the protected backend', () => {
     // The staging API answers 403 without the gateway credential, which only the server-side relay adds.
     expect(vercel.rewrites.filter(rule => /^https?:/.test(rule.destination))).toEqual([]);

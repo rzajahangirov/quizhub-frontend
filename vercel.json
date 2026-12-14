@@ -17,6 +17,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/v1/:path*",
+      "destination": "/api/quizhub-relay?__quizhub_path=:path*"
+    },
+    {
       "source": "/((?!api(?:/|$)).*)",
       "destination": "/index.html"
     }

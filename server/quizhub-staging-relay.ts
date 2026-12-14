@@ -7,6 +7,10 @@ const RESPONSE_ALLOWLIST = ['content-type', 'content-disposition', 'content-rang
   'etag', 'last-modified', 'retry-after', 'www-authenticate', 'allow'];
 const REQUEST_LIMIT = 4_500_000;
 const LARGE_REQUEST_LIMIT = 11 * 1024 * 1024;
+/** vercel.json rewrites /api/v1/:path* to the relay function and passes the API path in this query parameter. */
+export const PATH_PARAMETER = '__quizhub_path';
+const ENVIRONMENTS = new Set(['preview', 'production']);
+const HOST = /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/;
 
 type Settings = Readonly<Record<string, string | undefined>>;
 type Fetch = typeof fetch;
@@ -28,9 +32,13 @@ function error(status: number, code: string, message: string, extra?: Record<str
 }
 
 function configuredOrigins(settings: Settings) {
-  const explicit = (settings.QUIZHUB_PREVIEW_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean);
+  const explicit = [settings.QUIZHUB_RELAY_ORIGINS, settings.QUIZHUB_PREVIEW_ORIGINS].join(',').split(',')
+    .map(origin => origin.trim()).filter(Boolean);
   const platformHost = settings.VERCEL_URL;
   if (platformHost && /^[a-z0-9][a-z0-9.-]*\.vercel\.app$/.test(platformHost)) explicit.push('https://' + platformHost);
+  // The project's production domain, for example quizhub-frontend-sigma.vercel.app, provided by Vercel itself.
+  const productionHost = settings.VERCEL_PROJECT_PRODUCTION_URL;
+  if (settings.VERCEL_ENV === 'production' && productionHost && HOST.test(productionHost)) explicit.push('https://' + productionHost);
   return new Set(explicit.filter(origin => {
     try {
       const url = new URL(origin);
@@ -59,12 +67,32 @@ function secureRefreshCookie(value: string) {
     && attributes.get('samesite')?.toLowerCase() === 'strict' && attributes.get('path') === '/api/v1/auth';
 }
 
+/** The API path requested by the browser: from the rewrite parameter, or the URL itself when called as /api/v1/... */
+function requestedPath(inbound: URL): string | null {
+  const forwarded = inbound.searchParams.getAll(PATH_PARAMETER);
+  if (forwarded.length > 1) return null;
+  return forwarded.length === 1 ? '/api/v1/' + forwarded[0] : inbound.pathname;
+}
+
+/** Keeps the caller's query exactly as encoded, minus the rewrite parameter. */
+function upstreamSearch(search: string) {
+  const kept = search.replace(/^\?/, '').split('&').filter(part => {
+    if (part === '') return false;
+    try {
+      return decodeURIComponent(part.split('=')[0].replace(/\+/g, ' ')) !== PATH_PARAMETER;
+    } catch {
+      return true;
+    }
+  });
+  return kept.length ? '?' + kept.join('&') : '';
+}
+
 function payloadTooLarge() {
   return error(413, 'RELAY_PAYLOAD_TOO_LARGE', 'The request exceeds the Preview relay upload limit.');
 }
 
 export async function relay(request: Request, settings: Settings, send: Fetch = fetch): Promise<Response> {
-  if (settings.VERCEL_ENV !== 'preview' || settings.QUIZHUB_STAGING_RELAY_ENABLED !== 'true') {
+  if (!ENVIRONMENTS.has(settings.VERCEL_ENV ?? '') || settings.QUIZHUB_STAGING_RELAY_ENABLED !== 'true') {
     return error(503, 'STAGING_RELAY_DISABLED', 'The staging relay is disabled.');
   }
   const gatewayHeader = settings.QUIZHUB_STAGING_GATEWAY_HEADER?.toLowerCase();
@@ -75,14 +103,15 @@ export async function relay(request: Request, settings: Settings, send: Fetch = 
   }
 
   const inbound = new URL(request.url);
-  if (inbound.pathname.length > 1024 || !API_PATH.test(inbound.pathname)) {
+  const path = requestedPath(inbound);
+  if (path === null || path.length > 1024 || !API_PATH.test(path)) {
     return error(404, 'RELAY_ROUTE_NOT_FOUND', 'The requested API route is unavailable.');
   }
   const callerOrigin = request.headers.get('origin');
   const safeMethod = request.method === 'GET' || request.method === 'HEAD';
   if (!configuredOrigins(settings).has(inbound.origin)
       || (callerOrigin !== null && callerOrigin !== inbound.origin) || (!safeMethod && callerOrigin === null)) {
-    return error(403, 'UNTRUSTED_ORIGIN', 'The request origin is not allowed for this Preview.');
+    return error(403, 'UNTRUSTED_ORIGIN', 'The request origin is not allowed for this deployment.');
   }
   if (!METHODS.has(request.method)) {
     return error(405, 'RELAY_METHOD_NOT_ALLOWED', 'The requested method is unavailable.',
@@ -93,8 +122,8 @@ export async function relay(request: Request, settings: Settings, send: Fetch = 
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > requestLimit)) return payloadTooLarge();
 
   const upstream = new URL(API_ORIGIN);
-  upstream.pathname = inbound.pathname;
-  upstream.search = inbound.search;
+  upstream.pathname = path;
+  upstream.search = upstreamSearch(inbound.search);
   const headers = new Headers({ 'Accept-Encoding': 'identity' });
   for (const header of HEADER_ALLOWLIST) {
     const value = request.headers.get(header);

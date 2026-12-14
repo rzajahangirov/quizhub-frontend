@@ -98,11 +98,52 @@ describe('protected Preview relay', () => {
       [request('/api/v1/%2f%2fforeign.example'), settings, 404],
       [request('/api/v1/%2e%2e/admin'), settings, 404],
       [request('/api/v1//health'), settings, 404],
-      [request('/api/v1/discover/categories'), { ...settings, VERCEL_ENV: 'production' }, 503],
+      [request('/api/v1/discover/categories'), { ...settings, VERCEL_ENV: 'development' }, 503],
       [request('/api/v1/discover/categories'), { ...settings, QUIZHUB_STAGING_GATEWAY_SECRET: undefined }, 503],
     ] as const;
     for (const [input, config, status] of blocked) {
       expect((await relay(input, config, send)).status).toBe(status);
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('routes rewritten multi-segment paths and drops only the routing parameter', async () => {
+    const send = vi.fn<typeof fetch>(async () => Response.json({ data: {} }));
+    for (const path of [
+      '/api/quizhub-relay?__quizhub_path=live/sessions/abc-123/state&wait=3',
+      '/api/quizhub-relay?wait=3&__quizhub_path=live%2Fsessions%2Fabc-123%2Fstate',
+      '/api/v1/live/sessions/abc-123/state?__quizhub_path=live/sessions/abc-123/state&wait=3',
+    ]) {
+      expect((await relay(request(path), settings, send)).status).toBe(200);
+    }
+    expect(send.mock.calls.map(([target]) => String(target))).toEqual(Array(3).fill(
+      'https://quizhub-api.duckdns.org/api/v1/live/sessions/abc-123/state?wait=3'));
+  });
+
+  it('serves the production domain only in production, with the same safeguards', async () => {
+    const production = 'https://quizhub-fixture-prod.vercel.app';
+    const live = { ...settings, VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: new URL(production).host };
+    const send = vi.fn<typeof fetch>(async () => Response.json({ data: {} }));
+    const login = (site: string) => new Request(site + '/api/quizhub-relay?__quizhub_path=auth/login',
+      { method: 'POST', headers: { Origin: site } });
+    expect((await relay(login(production), live, send)).status).toBe(200);
+    expect(String(send.mock.calls[0][0])).toBe('https://quizhub-api.duckdns.org/api/v1/auth/login');
+    expect((await relay(login('https://quiz.example.az'), { ...live, QUIZHUB_RELAY_ORIGINS: 'https://quiz.example.az' }, send)).status).toBe(200);
+    expect((await relay(login(production), { ...live, VERCEL_ENV: 'preview' }, send)).status).toBe(403);
+    expect((await relay(login(production), { ...live, QUIZHUB_STAGING_RELAY_ENABLED: 'false' }, send)).status).toBe(503);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects missing, repeated or smuggled routing parameters', async () => {
+    const send = vi.fn<typeof fetch>();
+    for (const path of [
+      '/api/quizhub-relay',
+      '/api/quizhub-relay?__quizhub_path=auth/login&__quizhub_path=admin/users',
+      '/api/quizhub-relay?__quizhub_path=../admin',
+      '/api/quizhub-relay?__quizhub_path=%2F%2Fforeign.example',
+      '/api/quizhub-relay?__quizhub_path=',
+    ]) {
+      expect((await relay(request(path), settings, send)).status, path).toBe(404);
     }
     expect(send).not.toHaveBeenCalled();
   });
