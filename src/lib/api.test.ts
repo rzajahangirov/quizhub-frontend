@@ -16,13 +16,14 @@ describe('public inputs', () => {
 });
 
 describe('API transport', () => {
-  it('uses same-origin cookies and an explicit bearer header', async () => {
+  it('calls the relative API prefix with cookies and an explicit bearer header', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response('{"data":{"id":"quiz"}}'));
     vi.stubGlobal('fetch', fetch);
     await expect(request('/quizzes', {}, 'access')).resolves.toEqual({ id: 'quiz' });
     const [path, options] = fetch.mock.calls[0];
     expect(path).toBe('/api/v1/quizzes');
-    expect(options.credentials).toBe('same-origin');
+    // The default base is same-origin, where 'include' sends exactly the cookies 'same-origin' would.
+    expect(options.credentials).toBe('include');
     expect(options.headers.get('Authorization')).toBe('Bearer access');
   });
 

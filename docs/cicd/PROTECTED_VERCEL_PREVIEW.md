@@ -6,7 +6,7 @@ Backend `https://quizhub-api.duckdns.org/api/v1` və müqavilə `2.0.0-rc.4`. Cr
 
 ## Relay davranışı
 
-- Brauzer hər yerdə nisbi `/api/v1` istifadə edir və `credentials: 'same-origin'` saxlanır. Vercel Node.js Web handler `api/v1/[...path].ts` bütün bu API əməliyyatlarını vahid server relay-inə daxil edir. SPA fallback `/api` marşrutlarına aid deyil.
+- Brauzer hər yerdə nisbi `/api/v1` istifadə edir (`VITE_API_BASE_URL`, `.env.production` və `.env.staging`; səhv dəyər və `VITE_PRODUCT_V2_MOCK=true` build-i dayandırır). Sorğular `credentials: 'include'` ilə gedir; same-origin yolda bu, `'same-origin'` ilə eyni cookie-ləri göndərir. Vercel Node.js Web handler `api/v1/[...path].ts` bütün bu API əməliyyatlarını vahid server relay-inə daxil edir. SPA fallback `/api` marşrutlarına aid deyil.
 - Yeganə upstream `https://quizhub-api.duckdns.org`-dur. Relay metod və URL path formasını yoxlayır, query ardıcıllığını qoruyur, upstream redirect-i izləməz və müştəriyə upstream host seçdirmir.
 - Relay yalnız Preview mühitində ayrıca aktivləşdikdə işləyir. TLS Preview origin-i request host və təsdiqlənmiş siyahı ilə eyni olmalıdır. Dəyişiklik edən metodlar `Origin` tələb edir. App `Authorization`, `quizhub_refresh`, etibarlı `Origin`, content type və seçilmiş conditional header-lər ötürülür. Müştəri gateway credential-i, Vercel sessiya cookie-si və forwarded header-lər upstream-ə ötürülmür.
 - Refresh cookie ayrı-ayrı `Set-Cookie` sətrləri ilə ötürülür. `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth` yoxlanır və `Domain` olan refresh cookie qəbul olunmur. Bu host-only cookie-ni Preview-a bağlayır. Auth rədd cavabları, retry statusu və binary export üçün `Content-Type` və `Content-Disposition` saxlanır.

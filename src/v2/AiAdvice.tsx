@@ -40,9 +40,9 @@ export function AiAdvice({ target }: { target: Target }) {
           <label>Şəxsi məlumatlardan təmizlənmiş cavab hissəsi<textarea name="excerpt" required maxLength={2000} /></label>
           <label><input name="privacy" type="checkbox" required /> Hissədə iştirakçını tanıda biləcək məlumat yoxdur.</label>
         </> : <p>Tövsiyə yalnız ümumiləşdirilmiş nəticələr əsasında hazırlanır.</p>}
-        <button className="button align-start" disabled={busy}>Tövsiyə hazırla</button>
+        <button className="button align-start" disabled={busy}>{busy ? 'Hazırlanır…' : 'Tövsiyə hazırla'}</button>
         {error && <Feedback>{error}</Feedback>}
-        {advice && <p role="status">{advice}</p>}
+        {advice && <p role="status" className="ai-advice">{advice}</p>}
       </form> : <Feedback variant="info">Bu funksiya üçün süni intellekt provayderi qurulmayıb.</Feedback>}</QueryPanel>
   </details>;
 }

@@ -91,19 +91,27 @@ test('mobile student completes a typed ranked quiz, with opt-in, privacy and exp
     await api(learner, studentToken, 'PATCH', '/students/me/profile', { alias, leaderboardOptIn: false, dailyGoalType: 'QUIZZES', dailyGoalValue: 1 });
     await learner.reload();
     await expect(learner.getByRole('rowheader', { name: alias })).toHaveCount(0);
-    const provider = await api<{ configured: boolean }>(page, teacherToken, 'GET', '/ai/capabilities');
-    expect(provider.configured).toBe(false);
-    const unavailable = await page.request.post('/api/v1/ai/jobs', {
-      headers: { authorization: 'Bearer ' + teacherToken },
-      data: { topic: 'Algebra', count: 1, language: 'EN', difficulty: 'EASY', types: ['NUMERIC'] },
-    });
-    expect(unavailable.status()).toBe(503);
-    expect((await unavailable.json()).code).toBe('AI_NOT_CONFIGURED');
-    const advice = await page.request.post('/api/v1/ai/advice/analytics', {
-      headers: { authorization: 'Bearer ' + teacherToken }, data: { quizId: quiz.id, versionId: quiz.versionId },
-    });
-    expect(advice.status()).toBe(503);
-    expect((await advice.json()).code).toBe('AI_NOT_CONFIGURED');
+    // The tester states the backend's AI setup; a configured provider is billed, so no generation call is made then.
+    const expectAi = process.env.QUIZHUB_E2E_EXPECT_AI ?? 'unavailable';
+    expect(['unavailable', 'configured']).toContain(expectAi);
+    const provider = await api<{ configured: boolean; purposes: string[] }>(page, teacherToken, 'GET', '/ai/capabilities');
+    if (expectAi === 'configured') {
+      expect(provider.configured).toBe(true);
+      expect(provider.purposes).toEqual(expect.arrayContaining(['TOPIC', 'DOCUMENT', 'ANALYTICS_ADVICE', 'GRADING_ADVICE']));
+    } else {
+      expect(provider.configured).toBe(false);
+      const unavailable = await page.request.post('/api/v1/ai/jobs', {
+        headers: { authorization: 'Bearer ' + teacherToken },
+        data: { topic: 'Algebra', count: 1, language: 'EN', difficulty: 'EASY', types: ['NUMERIC'] },
+      });
+      expect(unavailable.status()).toBe(503);
+      expect((await unavailable.json()).code).toBe('AI_NOT_CONFIGURED');
+      const advice = await page.request.post('/api/v1/ai/advice/analytics', {
+        headers: { authorization: 'Bearer ' + teacherToken }, data: { quizId: quiz.id, versionId: quiz.versionId },
+      });
+      expect(advice.status()).toBe(503);
+      expect((await advice.json()).code).toBe('AI_NOT_CONFIGURED');
+    }
 
     const activity = await makeQuiz(page, teacherToken, 'Practice browser ' + randomUUID().slice(0, 8), [
       { text: 'Which city is the capital?', explanation: 'Baku is the capital.', options: choices },

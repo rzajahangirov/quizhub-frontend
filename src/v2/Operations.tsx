@@ -125,6 +125,7 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
   const [applied, setApplied] = useState<number[]>([]);
   const [extraction, setExtraction] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [generating, setGenerating] = useState(false);
   async function previewFile() {
     if (!file) return;
     setBusy(true); setError('');
@@ -150,13 +151,13 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
     const file = fields.get('file');
     const document = file instanceof File && file.size > 0;
     if (document && file.size > 10 * 1024 * 1024) { setError('Fayl maksimum 10 MB ola bilər.'); return; }
-    setError(''); setBusy(true); setApplied([]);
+    setError(''); setBusy(true); setGenerating(true); setApplied([]);
     try {
       setJob(await call<AiJob>(document ? '/ai/jobs/from-document' : '/ai/jobs', document
         ? { method: 'POST', body: fields } : jsonRequest('POST', { topic: String(fields.get('topic')).trim(),
           count: Number(fields.get('count')), language: fields.get('language'), difficulty: fields.get('difficulty'), types: [fields.get('type')] })));
     } catch (failure) { setError(describeError(failure, { 503: 'AI provayderi konfiqurasiya edilməyib.' })); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setGenerating(false); }
   }
 
   async function add(index: number, question: TypedQuestion) {
@@ -180,7 +181,8 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
         <label>Çətinlik<select name="difficulty">{Object.entries(difficulties).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>Tip<select name="type">{Object.entries(questionTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       </div>
-      <button className="button primary align-start" disabled={busy || Boolean(job && ['PENDING', 'RUNNING'].includes(job.status))}>Təklif al</button>
+      <button className="button primary align-start" disabled={busy || Boolean(job && ['PENDING', 'RUNNING'].includes(job.status))}>{generating ? 'Hazırlanır…' : 'Təklif al'}</button>
+      {generating && <p role="status" className="muted">Süni intellekt sualları hazırlayır. Sualların sayından asılı olaraq bu, bir neçə dəqiqə çəkə bilər.</p>}
     </form> : <Feedback variant="info">AI provayderi konfiqurasiya edilməyib.</Feedback>}</QueryPanel>
     {error && <Feedback>{error}</Feedback>}
     {job && <p role="status">{{ PENDING: 'Növbədə', RUNNING: 'Hazırlanır', SUCCEEDED: 'Təkliflər hazırdır', FAILED: 'Əməliyyat uğursuz oldu', CANCELLED: 'Ləğv edildi' }[job.status]}</p>}
