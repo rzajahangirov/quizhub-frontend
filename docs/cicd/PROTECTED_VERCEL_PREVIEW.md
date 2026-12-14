@@ -12,6 +12,12 @@ Backend `https://quizhub-api.duckdns.org/api/v1` və müqavilə `2.0.0-rc.4`. Cr
 - Refresh cookie ayrı-ayrı `Set-Cookie` sətrləri ilə ötürülür. `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth` yoxlanır və `Domain` olan refresh cookie qəbul olunmur. Bu host-only cookie-ni Preview-a bağlayır. Auth rədd cavabları, retry statusu və binary export üçün `Content-Type` və `Content-Disposition` saxlanır.
 - Upload və download Web Stream şəklində ötürülür. Multipart sərhədi, binary bytes, statuslar və live polling query-ləri saxlanır. API cavabları `private, no-store` və CDN no-store başlıqları ilə qaytarılır.
 
+## Vaxt limiti və header adı
+
+- Relay backend-i 55 saniyə gözləyir (`maxDuration` 60). Real Gemini ilə 7 sual 45 s, 20 sual 71 s çəkdi. Ona görə Preview-da təxminən 10 sualdan çox AI hazırlığı 504 `STAGING_UPSTREAM_TIMEOUT` ala bilər; backend-in öz limiti 180 s-dir. Bu, yalnız Preview yoluna aiddir.
+- `QUIZHUB_STAGING_GATEWAY_HEADER` yalnız `X-QuizHub-…` formasında qəbul olunur (`^x-quizhub-[a-z0-9-]{1,50}$`). Caddy başqa adla yoxlayırsa, server tərəfində ad dəyişdirilməli və ya yeni ad razılaşdırılmalıdır.
+- Relay forwarded header-ləri ötürmür. Backend-in giriş limiti (`getRemoteAddr()` üzrə 5/15 dəq) bütün Preview istifadəçiləri üçün ortaq olur.
+
 ## Limitlər
 
 | Funksiya | QuizHub | Preview |
