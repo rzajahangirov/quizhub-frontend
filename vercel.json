@@ -6,7 +6,7 @@
   "outputDirectory": "dist",
   "git": {
     "deploymentEnabled": {
-      "main": false,
+      "main": true,
       "feature/cicd-production-pipeline": false
     }
   },
