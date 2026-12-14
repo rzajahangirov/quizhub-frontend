@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Feedback } from '../components/Feedback';
-import { ApiError, describeError, jsonRequest } from '../lib/api';
+import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { displayDate } from '../lib/teacher';
 import type { Page } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
-import { aiFailureMessage, describeAiError } from './ai';
-import type { AiCapabilities } from './ai';
+import { aiFailureMessage, describeAiError, useAiJob } from './ai';
+import type { AiCapabilities, AiJobState } from './ai';
 import { saveFile } from './Classrooms';
 import { difficulties, questionTypes } from './model';
 import type { Notification, TypedQuestion } from './model';
@@ -117,19 +117,14 @@ export function CsvImport({ path, revision, refresh }: { path: string; revision?
   </section>;
 }
 
-type AiJob = { id: string; status: 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'; suggestions: TypedQuestion[]; errorCode: string | null };
-
-function isActiveJob(job: AiJob | null): job is AiJob & { status: 'PENDING' | 'RUNNING' } {
-  return job?.status === 'PENDING' || job?.status === 'RUNNING';
-}
+type AiJob = AiJobState & { suggestions: TypedQuestion[] };
 
 export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuestion) => Promise<void> }) {
   const { call } = useAuth();
   const capabilities = useQuery(useCallback((signal: AbortSignal) => call<AiCapabilities>('/ai/capabilities', { signal }), [call]));
-  const [job, setJob] = useState<AiJob | null>(null);
+  const { job, setJob, pollError, setPollError, activeJobId } = useAiJob<AiJob>('/ai/jobs');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [pollError, setPollError] = useState('');
   const [applied, setApplied] = useState<number[]>([]);
   const [extraction, setExtraction] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -142,31 +137,6 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
     catch (failure) { setError(describeAiError(failure)); }
     finally { setBusy(false); }
   }
-  const activeJobId = isActiveJob(job) ? job.id : null;
-  useEffect(() => {
-    if (!activeJobId) return;
-    const controller = new AbortController();
-    let timer = window.setTimeout(() => void poll(), 1800);
-    async function poll() {
-      try {
-        const next = await call<AiJob>('/ai/jobs/' + activeJobId, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        setPollError('');
-        setJob(current => isActiveJob(current) && current.id === activeJobId ? next : current);
-        if (isActiveJob(next)) timer = window.setTimeout(() => void poll(), 1800);
-      } catch (failure) {
-        if (controller.signal.aborted) return;
-        setPollError(describeAiError(failure));
-        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-          setJob(current => isActiveJob(current) && current.id === activeJobId ? null : current);
-          return;
-        }
-        timer = window.setTimeout(() => void poll(), 5000);
-      }
-    }
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [call, activeJobId]);
-
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);

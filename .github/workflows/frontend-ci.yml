@@ -9,7 +9,7 @@ on:
       backend_revision:
         description: Exact QuizHub backend SHA for disposable real API tests
         required: true
-        default: 'dda3a9dcd5dbbd7bdf226caa7984e1392fd6864f'
+        default: 'b46c14da2ce339a1fa6af8e9b41a00df9352d469'
         type: string
 
 permissions:
@@ -96,7 +96,7 @@ jobs:
       - name: Validate the peer commit
         id: peer
         env:
-          BACKEND_REVISION: ${{ inputs.backend_revision || 'dda3a9dcd5dbbd7bdf226caa7984e1392fd6864f' }}
+          BACKEND_REVISION: ${{ inputs.backend_revision || 'b46c14da2ce339a1fa6af8e9b41a00df9352d469' }}
         run: |
           [[ "$BACKEND_REVISION" =~ ^[0-9a-f]{40}$ ]]
           echo "commit=$BACKEND_REVISION" >> "$GITHUB_OUTPUT"

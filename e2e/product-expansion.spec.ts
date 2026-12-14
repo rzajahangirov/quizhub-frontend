@@ -91,6 +91,25 @@ async function verifyAiAuthoring(page: Page, teacherToken: string) {
   await expect(page.getByRole('heading', { name: 'Suallar (2)' })).toBeVisible();
 }
 
+async function verifyAiAdvice(page: Page) {
+  await page.route('**/api/v1/ai/capabilities', route => route.fulfill({
+    json: { data: { configured: true, purposes: ['ANALYTICS_ADVICE'] } },
+  }));
+  const id = randomUUID();
+  await page.route(url => url.pathname === '/api/v1/ai/advice/analytics', async route => {
+    expect(new URL(route.request().url()).searchParams.get('async')).toBe('true');
+    await route.fulfill({ status: 202, json: { data: { id, status: 'RUNNING', advice: null, errorCode: null } } });
+  });
+  const advice = 'Növbəti dərsdə oxşar tapşırıqdan istifadə edin.';
+  await page.route('**/api/v1/ai/advice/jobs/' + id, route => route.fulfill({
+    json: { data: { id, status: 'SUCCEEDED', advice, errorCode: null } },
+  }));
+  await page.locator('summary').filter({ hasText: 'Süni intellektlə analitika tövsiyəsi' }).click();
+  await page.getByRole('button', { name: 'Tövsiyə hazırla' }).click();
+  await expect(page.getByText(advice, { exact: true })).toBeVisible();
+  await page.unroute('**/api/v1/ai/capabilities');
+}
+
 test('mobile student completes a typed ranked quiz, with opt-in, privacy and exported reports', async ({ page, browser, baseURL }) => {
   test.setTimeout(90_000);
   const teacherToken = await signIn(page, 'teacher');
@@ -189,6 +208,7 @@ test('mobile student completes a typed ranked quiz, with opt-in, privacy and exp
       expect(download.suggestedFilename()).toMatch(new RegExp('\\.' + extension + '$'));
       expect((await readFile(await download.path())).subarray(0, signature.length).toString()).toBe(signature);
     }
+    await test.step('AI analytics advice is read from the submitted background job', () => verifyAiAdvice(page));
     await test.step('AI authoring recovers from relay errors and saves both suggestions', () => verifyAiAuthoring(page, teacherToken));
   } finally {
     await studentContext.close();
