@@ -8,7 +8,7 @@ import { ShareQuiz } from '../components/ShareQuiz';
 import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { displayDate, quizPath, reposition, statusLabel } from '../lib/teacher';
-import type { Quiz, QuestionInput, VersionSummary } from '../lib/teacher';
+import type { Question, Quiz, QuestionInput, VersionSummary } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
 import { BankPicker } from '../v2/QuestionBank';
 import { ExpansionSettingsForm } from '../v2/ExpansionSettingsForm';
@@ -64,6 +64,22 @@ function Editor({ id }: { id: string }) {
         jsonRequest(questionId ? 'PUT' : 'POST', input));
       setEditing(null);
     }, 'Sual saxlanıldı.');
+  }
+
+  async function addSuggestedQuestion(question: TypedQuestion) {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      const saved = await call<{ revision: number; question: Question }>(path + '/draft/questions',
+        jsonRequest('POST', { ...question, revision: draft.revision }));
+      quizQuery.updateData(current => {
+        if (current.draft?.id !== draft.id || current.draft.revision !== draft.revision) return current;
+        return { ...current, draft: { ...current.draft, revision: saved.revision,
+          questions: [...current.draft.questions, saved.question] } };
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function reorder(index: number, direction: -1 | 1) {
@@ -171,10 +187,7 @@ function Editor({ id }: { id: string }) {
           await call(path + '/draft/questions/from-bank', jsonRequest('POST', { revision: draft.revision, questionIds: ids }));
         }, 'Suallar bankdan köçürüldü.')} /></details>
         <details className="panel"><summary>CSV idxalı</summary><CsvImport key={draft.revision} path={path} revision={draft.revision} refresh={quizQuery.reload} /></details>
-        <details className="panel"><summary>AI ilə sual hazırla</summary><AuthoringAssistant onApply={async question => {
-          await call(path + '/draft/questions', jsonRequest('POST', { ...question, revision: draft.revision }));
-          quizQuery.reload();
-        }} /></details>
+        <details className="panel"><summary>AI ilə sual hazırla</summary><AuthoringAssistant key={draft.id} onApply={addSuggestedQuestion} /></details>
       </section>
     </>}
     <div className="form-stack" id="step-publish">

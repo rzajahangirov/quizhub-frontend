@@ -18,5 +18,8 @@ export function useQuery<T>(load: (signal: AbortSignal) => Promise<T>) {
   }, [load, version]);
 
   const reload = useCallback(() => setVersion(current => current + 1), []);
-  return { ...state, reload };
+  const updateData = useCallback((update: (data: T) => T) => {
+    setState(current => current.data === null ? current : { ...current, data: update(current.data) });
+  }, []);
+  return { ...state, reload, updateData };
 }

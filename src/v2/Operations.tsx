@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Feedback } from '../components/Feedback';
-import { describeError, jsonRequest } from '../lib/api';
+import { ApiError, describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { displayDate } from '../lib/teacher';
 import type { Page } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
+import { aiFailureMessage, describeAiError } from './ai';
+import type { AiCapabilities } from './ai';
 import { saveFile } from './Classrooms';
 import { difficulties, questionTypes } from './model';
 import type { Notification, TypedQuestion } from './model';
@@ -116,12 +118,18 @@ export function CsvImport({ path, revision, refresh }: { path: string; revision?
 }
 
 type AiJob = { id: string; status: 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED'; suggestions: TypedQuestion[]; errorCode: string | null };
+
+function isActiveJob(job: AiJob | null): job is AiJob & { status: 'PENDING' | 'RUNNING' } {
+  return job?.status === 'PENDING' || job?.status === 'RUNNING';
+}
+
 export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuestion) => Promise<void> }) {
   const { call } = useAuth();
-  const capabilities = useQuery(useCallback((signal: AbortSignal) => call<{ configured: boolean; purposes: string[] }>('/ai/capabilities', { signal }), [call]));
+  const capabilities = useQuery(useCallback((signal: AbortSignal) => call<AiCapabilities>('/ai/capabilities', { signal }), [call]));
   const [job, setJob] = useState<AiJob | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pollError, setPollError] = useState('');
   const [applied, setApplied] = useState<number[]>([]);
   const [extraction, setExtraction] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -131,33 +139,58 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
     setBusy(true); setError('');
     const body = new FormData(); body.set('file', file);
     try { setExtraction((await call<{ text: string }>('/ai/documents/preview', { method: 'POST', body })).text); }
-    catch (failure) { setError(describeError(failure)); }
+    catch (failure) { setError(describeAiError(failure)); }
     finally { setBusy(false); }
   }
+  const activeJobId = isActiveJob(job) ? job.id : null;
   useEffect(() => {
-    if (!job || !['PENDING', 'RUNNING'].includes(job.status)) return;
+    if (!activeJobId) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void call<AiJob>('/ai/jobs/' + job.id, { signal: controller.signal })
-        .then(next => { if (!controller.signal.aborted) setJob(next); })
-        .catch(failure => { if (!controller.signal.aborted) setError(describeError(failure)); });
-    }, 1800);
+    let timer = window.setTimeout(() => void poll(), 1800);
+    async function poll() {
+      try {
+        const next = await call<AiJob>('/ai/jobs/' + activeJobId, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setPollError('');
+        setJob(current => isActiveJob(current) && current.id === activeJobId ? next : current);
+        if (isActiveJob(next)) timer = window.setTimeout(() => void poll(), 1800);
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        setPollError(describeAiError(failure));
+        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+          setJob(current => isActiveJob(current) && current.id === activeJobId ? null : current);
+          return;
+        }
+        timer = window.setTimeout(() => void poll(), 5000);
+      }
+    }
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [call, job]);
+  }, [call, activeJobId]);
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const file = fields.get('file');
-    const document = file instanceof File && file.size > 0;
-    if (document && file.size > 10 * 1024 * 1024) { setError('Fayl maksimum 10 MB ola bilər.'); return; }
-    setError(''); setBusy(true); setGenerating(true); setApplied([]);
+    const upload = fields.get('file');
+    const topic = String(fields.get('topic') ?? '').trim();
+    const document = upload instanceof File && upload.size > 0;
+    if (document && upload.size > 10 * 1024 * 1024) { setError('Fayl maksimum 10 MB ola bilər.'); return; }
+    if (!document && !topic) { setError('Mövzu yazın və ya fayl seçin.'); return; }
+    setError(''); setPollError(''); setJob(null); setBusy(true); setGenerating(true); setApplied([]);
     try {
       setJob(await call<AiJob>(document ? '/ai/jobs/from-document' : '/ai/jobs', document
-        ? { method: 'POST', body: fields } : jsonRequest('POST', { topic: String(fields.get('topic')).trim(),
+        ? { method: 'POST', body: fields } : jsonRequest('POST', { topic,
           count: Number(fields.get('count')), language: fields.get('language'), difficulty: fields.get('difficulty'), types: [fields.get('type')] })));
-    } catch (failure) { setError(describeError(failure, { 503: 'AI provayderi konfiqurasiya edilməyib.' })); }
+    } catch (failure) { setError(describeAiError(failure)); }
     finally { setBusy(false); setGenerating(false); }
+  }
+
+  async function cancel(id: string) {
+    setBusy(true); setError('');
+    try {
+      const next = await call<AiJob>('/ai/jobs/' + id + '/cancel', { method: 'POST' });
+      setJob(next); setPollError('');
+    } catch (failure) { setError(describeAiError(failure)); }
+    finally { setBusy(false); }
   }
 
   async function add(index: number, question: TypedQuestion) {
@@ -168,27 +201,32 @@ export function AuthoringAssistant({ onApply }: { onApply: (question: TypedQuest
   }
 
   return <section className="panel form-stack"><h2>AI ilə sual hazırla</h2>
-    <QueryPanel query={capabilities}>{data => data.configured ? <form className="form-stack" onSubmit={event => void generate(event)}>
-      <label>Mövzu<input name="topic" maxLength={300} /></label>
-      <label>PDF və ya DOCX<input name="file" type="file" accept=".pdf,.docx" onChange={event => {
-        setFile(event.target.files?.[0] ?? null); setExtraction('');
-      }} /></label>
-      {file && <button type="button" className="button align-start" disabled={busy} onClick={() => void previewFile()}>Mətni önizlə</button>}
-      {extraction && <textarea aria-label="Çıxarılan mətn" value={extraction} readOnly rows={8} />}
-      <div className="columns-two">
-        <label>Sual sayı<input name="count" required type="number" min={1} max={20} defaultValue={3} /></label>
-        <label>Dil<select name="language"><option>AZ</option><option>EN</option></select></label>
-        <label>Çətinlik<select name="difficulty">{Object.entries(difficulties).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>Tip<select name="type">{Object.entries(questionTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      </div>
-      <button className="button primary align-start" disabled={busy || Boolean(job && ['PENDING', 'RUNNING'].includes(job.status))}>{generating ? 'Hazırlanır…' : 'Təklif al'}</button>
-      {generating && <p role="status" className="muted">Süni intellekt sualları hazırlayır. Sualların sayından asılı olaraq bu, bir neçə dəqiqə çəkə bilər.</p>}
-    </form> : <Feedback variant="info">AI provayderi konfiqurasiya edilməyib.</Feedback>}</QueryPanel>
+    <QueryPanel query={capabilities} describeFailure={describeAiError}>{data => {
+      if (!data.configured) return <Feedback variant="info">AI provayderi konfiqurasiya edilməyib.</Feedback>;
+      const topicEnabled = data.purposes.includes('TOPIC');
+      const documentEnabled = data.purposes.includes('DOCUMENT');
+      if (!topicEnabled && !documentEnabled) return <Feedback variant="info">AI ilə sual hazırlama bu mühitdə əlçatan deyil.</Feedback>;
+      return <form className="form-stack" onSubmit={event => void generate(event)}>
+        {topicEnabled && <label>Mövzu<input name="topic" maxLength={300} required={!documentEnabled} /></label>}
+        {documentEnabled && <label>PDF və ya DOCX<input name="file" type="file" accept=".pdf,.docx" required={!topicEnabled} onChange={event => {
+          setFile(event.target.files?.[0] ?? null); setExtraction('');
+        }} /></label>}
+        {documentEnabled && file && <button type="button" className="button align-start" disabled={busy} onClick={() => void previewFile()}>Mətni önizlə</button>}
+        {documentEnabled && extraction && <textarea aria-label="Çıxarılan mətn" value={extraction} readOnly rows={8} />}
+        <div className="columns-two">
+          <label>Sual sayı<input name="count" required type="number" min={1} max={20} defaultValue={3} /></label>
+          <label>Dil<select name="language"><option>AZ</option><option>EN</option></select></label>
+          <label>Çətinlik<select name="difficulty">{Object.entries(difficulties).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label>Tip<select name="type">{Object.entries(questionTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        </div>
+        <button className="button primary align-start" disabled={busy || Boolean(activeJobId)}>{generating ? 'Göndərilir…' : 'Təklif al'}</button>
+      </form>;
+    }}</QueryPanel>
     {error && <Feedback>{error}</Feedback>}
-    {job && <p role="status">{{ PENDING: 'Növbədə', RUNNING: 'Hazırlanır', SUCCEEDED: 'Təkliflər hazırdır', FAILED: 'Əməliyyat uğursuz oldu', CANCELLED: 'Ləğv edildi' }[job.status]}</p>}
-    {job && ['PENDING', 'RUNNING'].includes(job.status) && <button className="button" disabled={busy} onClick={() => {
-      void call<AiJob>('/ai/jobs/' + job.id + '/cancel', { method: 'POST' }).then(setJob).catch(failure => setError(describeError(failure)));
-    }}>Ləğv et</button>}
+    {pollError && <Feedback>{pollError}</Feedback>}
+    {job?.status === 'FAILED' && <Feedback>{aiFailureMessage(job.errorCode) ?? 'AI sorğusu uğursuz oldu.'}</Feedback>}
+    {job && job.status !== 'FAILED' && <p role="status">{{ PENDING: 'AI sorğusu növbədədir', RUNNING: 'Süni intellekt sualları hazırlayır. Bu, bir neçə dəqiqə çəkə bilər.', SUCCEEDED: 'Təkliflər hazırdır', CANCELLED: 'Ləğv edildi' }[job.status]}</p>}
+    {activeJobId && <button type="button" className="button align-start" disabled={busy} onClick={() => void cancel(activeJobId)}>Ləğv et</button>}
     {job?.status === 'SUCCEEDED' && job.suggestions.map((item, index) => <article className="panel split" key={index}>
       <div><p>{item.text}</p><small>{questionTypes[item.type]} · {item.points} xal</small></div>
       <button className="button" disabled={busy || applied.includes(index)} onClick={() => void add(index, item)}>{applied.includes(index) ? 'Əlavə olundu' : 'Qaralamaya əlavə et'}</button>

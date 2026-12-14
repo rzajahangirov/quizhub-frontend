@@ -2,13 +2,14 @@ import type { ReactNode } from 'react';
 import { Feedback, Loading } from '../components/Feedback';
 import { describeError } from '../lib/api';
 
-export function QueryPanel<T>({ query, children }: {
+export function QueryPanel<T>({ query, children, describeFailure = describeError }: {
   query: { data: T | null; loading: boolean; error: unknown; reload: () => void };
   children: (data: T) => ReactNode;
+  describeFailure?: (error: unknown) => string;
 }) {
   if (query.loading) return <Loading />;
   if (query.error || query.data === null) return <section className="panel form-stack">
-    <Feedback>{describeError(query.error)}</Feedback>
+    <Feedback>{describeFailure(query.error)}</Feedback>
     <button type="button" className="button" onClick={query.reload}>Yenidən yoxla</button>
   </section>;
   return children(query.data);

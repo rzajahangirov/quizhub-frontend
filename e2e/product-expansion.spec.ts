@@ -47,6 +47,50 @@ async function makeQuiz(page: Page, token: string, title: string, items: object[
   return { ...published, id: quiz.id, title };
 }
 
+async function verifyAiAuthoring(page: Page, teacherToken: string) {
+  const quiz = await api<{ id: string }>(page, teacherToken, 'POST', '/quizzes', { title: 'AI browser fixture', category: 'Browser test' });
+  let relayConfigured = false;
+  await page.route('**/api/v1/ai/capabilities', async route => {
+    await route.fulfill(relayConfigured
+      ? { json: { data: { configured: true, purposes: ['TOPIC', 'DOCUMENT'] } } }
+      : { status: 503, json: { code: 'STAGING_RELAY_NOT_CONFIGURED' } });
+  });
+  const id = randomUUID();
+  let submissions = 0;
+  await page.route('**/api/v1/ai/jobs', async route => {
+    submissions++;
+    expect(route.request().postDataJSON()).toMatchObject({ topic: 'Algebra', count: 2, types: ['NUMERIC'] });
+    await route.fulfill({ status: 201, json: { data: { id, status: 'PENDING', suggestions: [], errorCode: null } } });
+  });
+  let polls = 0;
+  const suggestions = [
+    { type: 'NUMERIC', text: 'What is 6 times 7?', points: 1, target: 42, tolerance: 0 },
+    { type: 'NUMERIC', text: 'What is 6 times 6?', points: 1, target: 36, tolerance: 0 },
+  ];
+  await page.route('**/api/v1/ai/jobs/' + id, async route => {
+    await route.fulfill(++polls === 1
+      ? { status: 504, json: { code: 'STAGING_UPSTREAM_TIMEOUT' } }
+      : { json: { data: { id, status: 'SUCCEEDED', suggestions, errorCode: null } } });
+  });
+  await page.goto('/teacher/quizzes/' + quiz.id + '/edit');
+  await page.locator('summary').filter({ hasText: 'AI ilə sual hazırla' }).click();
+  await expect(page.getByText('Saytın API bağlantısı konfiqurasiya edilməyib.')).toBeVisible();
+  await expect(page.getByText('AI provayderi konfiqurasiya edilməyib.')).toHaveCount(0);
+  relayConfigured = true;
+  await page.getByRole('button', { name: 'Yenidən yoxla' }).click();
+  await page.getByLabel('Mövzu').fill('Algebra');
+  await page.getByLabel('Sual sayı').fill('2');
+  await page.getByRole('combobox', { name: 'Tip', exact: true }).selectOption('NUMERIC');
+  await page.getByRole('button', { name: 'Təklif al' }).click();
+  await expect(page.getByText('QuizHub API vaxtında cavab vermədi.', { exact: false })).toBeVisible();
+  await expect(page.getByText(suggestions[0].text, { exact: true })).toBeVisible({ timeout: 10_000 });
+  expect(submissions).toBe(1);
+  await page.getByRole('button', { name: 'Qaralamaya əlavə et' }).first().click();
+  await expect(page.getByRole('button', { name: 'Əlavə olundu' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Qaralamaya əlavə et' }).click();
+  await expect(page.getByRole('heading', { name: 'Suallar (2)' })).toBeVisible();
+}
+
 test('mobile student completes a typed ranked quiz, with opt-in, privacy and exported reports', async ({ page, browser, baseURL }) => {
   test.setTimeout(90_000);
   const teacherToken = await signIn(page, 'teacher');
@@ -145,6 +189,7 @@ test('mobile student completes a typed ranked quiz, with opt-in, privacy and exp
       expect(download.suggestedFilename()).toMatch(new RegExp('\\.' + extension + '$'));
       expect((await readFile(await download.path())).subarray(0, signature.length).toString()).toBe(signature);
     }
+    await test.step('AI authoring recovers from relay errors and saves both suggestions', () => verifyAiAuthoring(page, teacherToken));
   } finally {
     await studentContext.close();
   }

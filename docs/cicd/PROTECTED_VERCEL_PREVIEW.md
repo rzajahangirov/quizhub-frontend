@@ -14,7 +14,7 @@ Backend `https://quizhub-api.duckdns.org/api/v1` və müqavilə `2.0.0-rc.4`. Cr
 
 ## Vaxt limiti və header adı
 
-- Relay backend-i 55 saniyə gözləyir (`maxDuration` 60). Real Gemini ilə 7 sual 45 s, 20 sual 71 s çəkdi. Ona görə Preview-da təxminən 10 sualdan çox AI hazırlığı 504 `STAGING_UPSTREAM_TIMEOUT` ala bilər; backend-in öz limiti 180 s-dir. Bu, yalnız Preview yoluna aiddir.
+- Relay Preview və Production sorğularında backend-i 55 saniyə gözləyir (`maxDuration` 60). AI ilə sual hazırlayanda backend işin ID-sini qaytarır və brauzer statusu yoxlayır. Sinxron AI tövsiyələri üçün provayder vaxt limiti 40–45 saniyədir.
 - `QUIZHUB_STAGING_GATEWAY_HEADER` yalnız `X-QuizHub-…` formasında qəbul olunur (`^x-quizhub-[a-z0-9-]{1,50}$`). Caddy başqa adla yoxlayırsa, server tərəfində ad dəyişdirilməli və ya yeni ad razılaşdırılmalıdır.
 - Relay forwarded header-ləri ötürmür. Backend-in giriş limiti (`getRemoteAddr()` üzrə 5/15 dəq) bütün Preview istifadəçiləri üçün ortaq olur.
 
