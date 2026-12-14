@@ -3,14 +3,20 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DraftSettings } from '../components/DraftSettings';
 import { Feedback, Loading } from '../components/Feedback';
 import { QuestionForm } from '../components/QuestionForm';
+import { AuthoringAssistant, CsvImport } from '../v2/Operations';
 import { ShareQuiz } from '../components/ShareQuiz';
 import { describeError, jsonRequest } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { displayDate, quizPath, reposition, statusLabel } from '../lib/teacher';
 import type { Quiz, QuestionInput, VersionSummary } from '../lib/teacher';
 import { useQuery } from '../lib/useQuery';
+import { BankPicker } from '../v2/QuestionBank';
+import { ExpansionSettingsForm } from '../v2/ExpansionSettingsForm';
+import { TypedQuestionForm } from '../v2/TypedQuestionForm';
+import { questionTypes } from '../v2/model';
+import type { TypedQuestion } from '../v2/model';
 
-type EditState = { id?: string };
+type EditState = { id?: string; typed?: boolean };
 
 export function TeacherEditor() {
   const id = useParams().id ?? '';
@@ -51,7 +57,7 @@ function Editor({ id }: { id: string }) {
     }
   }
 
-  async function saveQuestion(input: QuestionInput) {
+  async function saveQuestion(input: QuestionInput | (TypedQuestion & { revision: number })) {
     const questionId = editing?.id;
     await perform(async () => {
       await call(path + '/draft/questions' + (questionId ? '/' + questionId : ''),
@@ -85,7 +91,7 @@ function Editor({ id }: { id: string }) {
   return <main className="content form-stack">
     <Link to="/teacher" className="back-link">← Viktorinalar</Link>
     <header className="section-heading">
-      <div><p className="eyebrow">Viktorina redaktoru</p>
+      <div>
         <h1>{draft?.title ?? quiz.published?.title ?? 'Viktorina'}</h1>
         <span className={'badge ' + quiz.status.toLowerCase()}>{statusLabel[quiz.status]}</span>
         {draft && <span className="muted small"> · v{draft.versionNumber} · revision {draft.revision}</span>}
@@ -110,16 +116,21 @@ function Editor({ id }: { id: string }) {
     </header>
     {error && <div className="actions"><Feedback>{error}</Feedback><button className="button" onClick={quizQuery.reload}>Məlumatı yenilə</button></div>}
     {notice && <Feedback variant="success">{notice}</Feedback>}
-    {quiz.code && quiz.status === 'PUBLISHED' && <ShareQuiz code={quiz.code} />}
     {editable && draft && <>
-      <DraftSettings key={draft.revision} draft={draft} busy={busy} onSave={input => perform(async () => {
-        await call(path + '/draft', jsonRequest('PATCH', input));
-      }, 'Parametrlər saxlanıldı.')} />
-      <section className="panel form-stack">
+      <ol className="steps" aria-label="Viktorina hazırlama addımları">
+        <li><a href="#step-questions">Suallar</a></li><li><a href="#step-settings">Parametrlər</a></li>
+        <li><a href="#step-sources">Hazır suallar</a></li><li><a href="#step-publish">Dərc və paylaş</a></li>
+      </ol>
+      <section className="panel form-stack" id="step-questions">
         <div className="section-heading"><h2>Suallar ({draft.questions.length})</h2>
-          <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({})}>+ Sual əlavə et</button></div>
+          <div className="actions">
+            <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({})}>+ Sual əlavə et</button>
+            <button className="button" disabled={busy || draft.questions.length >= 100} onClick={() => setEditing({ typed: true })}>Yeni tipli sual</button>
+          </div></div>
         {draft.questions.length === 0 && <p className="muted">Dərc etmək üçün ən azı bir sual əlavə edin.</p>}
-        {editing && !editing.id && <QuestionForm key="new" revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />}
+        {editing && !editing.id && (editing.typed
+          ? <TypedQuestionForm key="new-typed" busy={busy} onSave={value => saveQuestion({ ...value, revision: draft.revision })} onCancel={() => setEditing(null)} />
+          : <QuestionForm key="new" revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />)}
         <ol className="questions-list">
           {draft.questions.map((question, index) => <li key={question.id} className="question-row">
             <div className="section-heading">
@@ -137,14 +148,37 @@ function Editor({ id }: { id: string }) {
               </div>
             </div>
             {editing?.id === question.id
-              ? <QuestionForm key={question.id} question={question} revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />
-              : <ul className="draft-choices">{question.options.map(option => <li key={option.id}>
+              ? question.typed
+                ? <TypedQuestionForm key={question.id} initial={question.typed} busy={busy} onSave={value => saveQuestion({ ...value, revision: draft.revision })} onCancel={() => setEditing(null)} />
+                : <QuestionForm key={question.id} question={question} revision={draft.revision} busy={busy} onSave={saveQuestion} onCancel={() => setEditing(null)} />
+              : question.typed ? <p className="muted">{questionTypes[question.typed.type]} · {question.typed.points} xal</p> : <ul className="draft-choices">{question.options.map(option => <li key={option.id}>
                   {option.text}{option.correct && <span className="badge published">Düzgün</span>}
                 </li>)}</ul>}
           </li>)}
         </ol>
       </section>
+      <section className="form-stack" id="step-settings" aria-label="Parametrlər">
+        <DraftSettings key={draft.revision} draft={draft} busy={busy} onSave={input => perform(async () => {
+          await call(path + '/draft', jsonRequest('PATCH', input));
+        }, 'Parametrlər saxlanıldı.')} />
+        <ExpansionSettingsForm key={'expansion-' + draft.revision} draft={draft} busy={busy} onSave={settings => perform(async () => {
+          await call(path + '/draft', jsonRequest('PATCH', settings));
+        }, 'Giriş ayarları saxlanıldı.')} />
+      </section>
+      <section className="form-stack" id="step-sources" aria-labelledby="sources-title">
+        <h2 id="sources-title">Hazır suallar əlavə et</h2>
+        <details className="panel"><summary>Bankdan əlavə et</summary><BankPicker busy={busy} onCopy={ids => perform(async () => {
+          await call(path + '/draft/questions/from-bank', jsonRequest('POST', { revision: draft.revision, questionIds: ids }));
+        }, 'Suallar bankdan köçürüldü.')} /></details>
+        <details className="panel"><summary>CSV idxalı</summary><CsvImport key={draft.revision} path={path} revision={draft.revision} refresh={quizQuery.reload} /></details>
+        <details className="panel"><summary>AI ilə sual hazırla</summary><AuthoringAssistant onApply={async question => {
+          await call(path + '/draft/questions', jsonRequest('POST', { ...question, revision: draft.revision }));
+          quizQuery.reload();
+        }} /></details>
+      </section>
     </>}
+    <div className="form-stack" id="step-publish">
+      {quiz.code && quiz.status === 'PUBLISHED' && <ShareQuiz code={quiz.code} />}
     <section className="panel form-stack">
       <h2>Versiyalar</h2>
       {versionQuery.loading && <Loading />}
@@ -155,5 +189,6 @@ function Editor({ id }: { id: string }) {
         <button className="button" disabled={busy} onClick={() => void copy(version.id)}>Bu versiyanı kopyala</button>
       </div>)}
     </section>
+    </div>
   </main>;
 }

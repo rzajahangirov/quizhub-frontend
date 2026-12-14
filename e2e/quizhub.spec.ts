@@ -66,7 +66,8 @@ async function startPlaying(page: Page, link: string) {
 test('teacher publishes a quiz and exports the resumed mobile guest attempt', async ({ page, browser, baseURL }, testInfo) => {
   await signInTeacher(page);
   const link = await publishQuiz(page);
-  const previewUrl = page.url().replace(/\/edit$/, '/preview');
+  const editorUrl = page.url();
+  const previewUrl = editorUrl.replace(/\/edit$/, '/preview');
 
   const guestContext = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
   try {
@@ -100,9 +101,13 @@ test('teacher publishes a quiz and exports the resumed mobile guest attempt', as
     await expect(guest.getByText('Bakı Azərbaycanın paytaxtıdır.')).toBeVisible();
     await expect(guest.getByRole('cell', { name: 'Browser Guest' })).toBeVisible();
 
+    // Every page load rotates the refresh token. The guest page renders before that rotation finishes, and leaving
+    // mid-rotation would replay the old token, which the backend treats as reuse and answers by revoking the session.
+    const rotated = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/refresh'));
     await page.goto(privateUrl);
     await expect(page.getByRole('heading', { name: 'Cəhd sessiyası tapılmadı' })).toBeVisible();
-    await page.goBack();
+    expect((await rotated).status()).toBe(200);
+    await page.goto(editorUrl);
     await page.getByRole('link', { name: 'Nəticələr' }).click();
     await expect(page.getByRole('cell', { name: 'Browser Guest' })).toBeVisible();
     const [download] = await Promise.all([

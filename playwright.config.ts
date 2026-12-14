@@ -5,6 +5,7 @@ const origin = existingOrigin || 'http://localhost:' + (process.env.QUIZHUB_WEB_
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '*.mock.spec.ts',
   timeout: 60_000,
   use: {
     baseURL: origin,

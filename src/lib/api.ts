@@ -1,3 +1,8 @@
+import { resolveApiBase } from './apiBase';
+
+/** Validated again by vite.config.ts, so a misconfigured value fails the build instead of the page. */
+const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE_URL);
+
 export type ApiFailure = {
   code?: string;
   message?: string;
@@ -39,7 +44,10 @@ export function jsonRequest(method: string, payload: unknown): RequestInit {
 export async function rawRequest(path: string, options: RequestInit = {}, token?: string): Promise<Response> {
   const headers = new Headers(options.headers);
   if (token) headers.set('Authorization', 'Bearer ' + token);
-  const response = await fetch('/api/v1' + path, { ...options, headers, credentials: 'same-origin' });
+  const response = import.meta.env.DEV && import.meta.env.VITE_PRODUCT_V2_MOCK === 'true'
+    ? await (await import('../v2/mock')).mockRequest(path, { ...options, headers })
+    // 'include' equals 'same-origin' for the proxied default and also carries the cookie to a same-site API host.
+    : await fetch(API_BASE + path, { ...options, headers, credentials: 'include' });
   if (!response.ok) {
     let details: ApiFailure = {};
     try {

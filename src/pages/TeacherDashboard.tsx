@@ -49,7 +49,7 @@ export function TeacherDashboard() {
 
   return <main className="content form-stack">
     <header className="section-heading">
-      <div><p className="eyebrow">Müəllim paneli</p><h1>Viktorinalarım</h1><p className="muted">Salam, {teacher?.name}.</p></div>
+      <div><h1>Viktorinalarım</h1><p className="muted">Salam, {teacher?.name}.</p></div>
       <button className="button primary" onClick={() => { setNewQuiz(value => !value); setError(''); }}>
         {newQuiz ? 'Formanı bağla' : '+ Yeni viktorina'}
       </button>

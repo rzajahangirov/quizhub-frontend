@@ -1,3 +1,5 @@
+import type { ExpansionSettings, TypedQuestion } from '../v2/model';
+
 export type Status = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type VersionStatus = 'DRAFT' | 'PUBLISHED' | 'SUPERSEDED';
 export type Summary = {
@@ -5,10 +7,10 @@ export type Summary = {
 };
 export type VersionSummary = { id: string; versionNumber: number; status: VersionStatus; title: string; revision: number; publishedAt: string | null };
 export type Option = { id: string; position: number; text: string; correct: boolean };
-export type Question = { id: string; text: string; explanation: string | null; position: number; options: Option[] };
+export type Question = { id: string; text: string; explanation: string | null; position: number; options: Option[]; typed?: TypedQuestion | null };
 export type Draft = VersionSummary & {
   description: string | null; category: string; timeLimitSec: number | null; shuffleQuestions: boolean;
-  shuffleOptions: boolean; showLeaderboard: boolean; showAnswerReview: boolean; questions: Question[];
+  shuffleOptions: boolean; showLeaderboard: boolean; showAnswerReview: boolean; questions: Question[]; settings?: ExpansionSettings;
 };
 export type Quiz = { id: string; code: string | null; status: Status; archivedAt: string | null; draft: Draft | null; published: VersionSummary | null };
 export type Page<T> = { content: T[]; pageNumber: number; pageSize: number; totalElements: number; totalPages: number; last: boolean };
@@ -24,7 +26,8 @@ export function quizPath(id: string): string {
   return '/quizzes/' + encodeURIComponent(id);
 }
 
-const dateFormat = new Intl.DateTimeFormat('az-AZ', { dateStyle: 'medium', timeStyle: 'short' });
+// Numeric parts: browsers lack Azerbaijani month abbreviations and would print placeholders such as "M12".
+const dateFormat = new Intl.DateTimeFormat('az-AZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function displayDate(value: string | null | undefined): string {
   return value ? dateFormat.format(new Date(value)) : '—';
 }

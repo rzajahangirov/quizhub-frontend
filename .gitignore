@@ -5,4 +5,8 @@ playwright-report/
 test-results/
 .env
 .env.*
+# Public build-time configuration only; local and secret values stay in ignored .env.*.local files.
+!.env.example
+!.env.production
+!.env.staging
 *.log
