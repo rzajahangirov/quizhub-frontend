@@ -22,31 +22,27 @@ describe('resolveApiBase', () => {
 
 type Rewrite = { source: string; destination: string };
 const vercel = JSON.parse(vercelJson) as {
+  buildCommand: string;
   rewrites: Rewrite[];
-  headers: { source: string; headers: { key: string; value: string }[] }[];
   git?: { deploymentEnabled?: Record<string, boolean> };
 };
 
 describe('vercel.json', () => {
-  const [api, spa] = vercel.rewrites;
-
-  it('forwards /api to the backend before the SPA fallback, keeping one /api prefix', () => {
-    expect(vercel.rewrites).toHaveLength(2);
-    expect(api.source).toBe('/api/:path*');
-    expect(api.destination).toBe('https://quizhub-api.duckdns.org/api/:path*');
-    expect(new URL(api.destination.replace(':path*', 'v1/auth/refresh')).pathname).toBe('/api/v1/auth/refresh');
-  });
-
   it('never serves index.html for API paths', () => {
-    expect(spa.destination).toBe('/index.html');
-    const fallback = new RegExp('^' + spa.source + '$');
-    for (const path of ['/api/v1/auth/refresh', '/api/v1/live/sessions/1/state', '/api/']) expect(fallback.test(path), path).toBe(false);
-    for (const path of ['/', '/teacher/quizzes/1/edit', '/live/123456', '/play/ABCD1234', '/apiary']) expect(fallback.test(path), path).toBe(true);
+    const fallback = vercel.rewrites.find(rule => rule.destination === '/index.html');
+    expect(fallback).toBeDefined();
+    const pattern = new RegExp('^' + fallback!.source + '$');
+    for (const path of ['/api', '/api/', '/api/v1/auth/refresh', '/api/v1/live/sessions/1/state']) expect(pattern.test(path), path).toBe(false);
+    for (const path of ['/', '/teacher/quizzes/1/edit', '/live/123456', '/play/ABCD1234', '/apiary']) expect(pattern.test(path), path).toBe(true);
   });
 
-  it('keeps proxied API responses out of the CDN cache and production deploys manual', () => {
-    const apiHeaders = vercel.headers.find(rule => rule.source === '/api/(.*)')?.headers ?? [];
-    expect(apiHeaders).toContainEqual({ key: 'x-vercel-enable-rewrite-caching', value: '0' });
+  it('sends no API request straight to the protected backend', () => {
+    // The staging API answers 403 without the gateway credential, which only the server-side relay adds.
+    expect(vercel.rewrites.filter(rule => /^https?:/.test(rule.destination))).toEqual([]);
+  });
+
+  it('builds without fixtures and keeps production deploys manual', () => {
+    expect(vercel.buildCommand).toContain('VITE_PRODUCT_V2_MOCK=false');
     expect(vercel.git?.deploymentEnabled?.main).toBe(false);
   });
 });

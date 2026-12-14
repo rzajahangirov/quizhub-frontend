@@ -5,7 +5,7 @@
 ## Deploy edilmiş backend inteqrasiyası (14 dekabr 2026)
 
 - API bazası `VITE_API_BASE_URL` ilə verilir (`src/lib/apiBase.ts`); production və staging-də `/api/v1` (nisbi, same-origin). Komponentlərdə API ünvanı yoxdur, bunu unit test yoxlayır.
-- `vercel.json`: `/api/:path*` → `https://quizhub-api.duckdns.org/api/:path*`, qalan yollar `index.html`-ə; API cavabları CDN keşinə düşmür; `main`-dən avtomatik deploy söndürülüb.
+- `vercel.json`: SPA fallback `/api` yollarını tutmur, build mock-suz gedir, `main`-dən avtomatik deploy söndürülüb. Staging API gateway credential-i olmadan 403 qaytardığı üçün birbaşa rewrite yoxdur; Preview API-yə `feature/cicd-production-pipeline` budağındakı server relay ilə çatır.
 - Sorğular `credentials: 'include'` ilə gedir; refresh cookie `HttpOnly`, `Secure`, `SameSite=Strict` olaraq qalır, localStorage-a köçürülmür.
 - Mock yalnız dev serverdə işləyir; `VITE_PRODUCT_V2_MOCK=true` ilə build dayandırılır.
 - **Remote inteqrasiya PENDING:** `https://quizhub-api.duckdns.org` bütün yollara 403 qaytarır (Caddy, staging girişi məhdudlaşdırılıb). Real brauzer testləri remote-a qarşı icra edilməyib.
