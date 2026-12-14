@@ -6,7 +6,13 @@
   "outputDirectory": "dist",
   "git": {
     "deploymentEnabled": {
-      "main": false
+      "main": false,
+      "feature/cicd-production-pipeline": false
+    }
+  },
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

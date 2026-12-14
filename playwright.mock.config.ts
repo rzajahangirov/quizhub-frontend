@@ -6,7 +6,7 @@ const origin = 'http://localhost:' + port;
 export default defineConfig({
   testDir: './e2e',
   testMatch: '*.mock.spec.ts',
-  use: { baseURL: origin, channel: 'chrome', viewport: { width: 360, height: 800 } },
+  use: { baseURL: origin, channel: process.env.CI ? undefined : 'chrome', viewport: { width: 360, height: 800 } },
   webServer: {
     command: 'npm run dev',
     url: origin,
